@@ -22,4 +22,4 @@ Part of **Avola Starhaven**, a Hyprland desktop on Fedora Atomic. Status: first 
 
 - `Containerfile`, `build_files/`, `system_files/`: the system image.
 - `vm/`: what is added only to the virtual disk (test user, boot check).
-- `.github/workflows/build.yml`: builds, checks and, from `main`, publishes to the `dev` channel.
+- `.github/workflows/build.yml`: builds and checks. It publishes no image yet: that waits for the signing key.
