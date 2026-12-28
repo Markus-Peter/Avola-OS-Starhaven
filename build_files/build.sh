@@ -1,0 +1,105 @@
+#!/usr/bin/bash
+# Runs inside the image build. Anything that is expected and missing stops the build.
+set -euo pipefail
+
+fail() {
+    echo "BUILD CHECK FAILED: $*" >&2
+    exit 1
+}
+
+# The set ranks above Fedora, only for this one install.
+cat > /etc/yum.repos.d/avola-set.repo <<'REPO'
+[avola-set]
+name=Avola package set
+baseurl=file:///run/avola-set
+priority=1
+gpgcheck=0
+REPO
+
+packages=(
+    hyprland
+    sddm
+    sddm-wayland-generic
+    kitty
+    # Without fonts the login screen and the terminal show no text.
+    default-fonts-core-sans
+    default-fonts-core-mono
+    glibc-langpack-en
+)
+# No kernel packages: the image keeps the kernel of the base.
+dnf -y install --setopt=install_weak_deps=False --exclude='kernel*' "${packages[@]}"
+
+rm /etc/yum.repos.d/avola-set.repo
+dnf clean all
+rm -rf /var/lib/dnf /var/log/dnf5.log*
+
+systemctl enable sddm.service
+systemctl set-default graphical.target
+
+# The name. ID and VERSION_ID stay Fedora's: dnf and bootc rely on them.
+os=/usr/lib/os-release
+sed -i -E '/^(NAME|PRETTY_NAME|VERSION|VARIANT|VARIANT_ID|IMAGE_ID|IMAGE_VERSION|DEFAULT_HOSTNAME)=/d' "$os"
+cat >> "$os" <<OS
+NAME="Avola Starhaven"
+PRETTY_NAME="Avola Starhaven ${IMAGE_VERSION} (based on Fedora 45)"
+VERSION="${IMAGE_VERSION} (based on Fedora 45)"
+VARIANT="Starhaven"
+VARIANT_ID=starhaven
+IMAGE_ID=avola-os-starhaven-tuxedo
+IMAGE_VERSION=${IMAGE_VERSION}
+DEFAULT_HOSTNAME="starhaven"
+OS
+
+# --- Checks ---------------------------------------------------------------
+
+for name in "${packages[@]}" weston; do
+    rpm -q "$name" >/dev/null || fail "package $name is not installed"
+done
+
+# Everything the set provides must come from the set, not from Fedora.
+for name in hyprland hyprutils hyprlang hyprgraphics hyprcursor aquamarine hyprwire; do
+    release=$(rpm -q --qf '%{RELEASE}' "$name") || fail "$name is not installed"
+    [[ $release == *.avola.* ]] || fail "$name is not from the set: $release"
+done
+[[ ! -e /etc/yum.repos.d/avola-set.repo ]] || fail "the set's repo file is still there"
+
+for file in \
+    /usr/bin/Hyprland /usr/bin/start-hyprland /usr/bin/hyprctl /usr/bin/kitty \
+    /usr/bin/sddm /usr/bin/weston /usr/bin/bootc /usr/bin/bootupctl \
+    /usr/share/wayland-sessions/hyprland.desktop \
+    /usr/share/X11/xkb/symbols/de \
+    /etc/skel/.config/hypr/hyprland.lua /etc/xdg/kitty/kitty.conf \
+    /etc/sddm/avola-weston.ini /etc/sddm.conf.d/50-avola.conf \
+    /etc/vconsole.conf /etc/X11/xorg.conf.d/00-keyboard.conf /etc/locale.conf; do
+    [[ -e $file ]] || fail "$file is missing"
+done
+find /usr/lib64/weston -name kiosk-shell.so > /tmp/kiosk
+[[ -s /tmp/kiosk ]] || fail "weston has no kiosk shell, the login screen needs it"
+
+[[ $(systemctl get-default) == graphical.target ]] || fail "default target is not graphical"
+[[ $(readlink /etc/systemd/system/display-manager.service) == */sddm.service ]] \
+    || fail "SDDM is not the login manager"
+
+locale -a > /tmp/locales
+grep -ix 'en_US.utf8' /tmp/locales >/dev/null || fail "locale en_US.UTF-8 is missing"
+
+grep -x 'NAME="Avola Starhaven"' /etc/os-release >/dev/null || fail "os-release has the wrong name"
+grep -x 'ID=fedora' /etc/os-release >/dev/null || fail "os-release must keep ID=fedora"
+grep -x 'VERSION_ID=45' /etc/os-release >/dev/null || fail "os-release must keep VERSION_ID=45"
+
+Hyprland --version
+
+# Let Hyprland itself read the default config (it refuses to run as root).
+dir=$(mktemp -d)
+printf 'this is not lua (\n' > "$dir/broken.lua"
+cp /etc/skel/.config/hypr/hyprland.lua "$dir/default.lua"
+chown -R nobody: "$dir"
+verify() {
+    setpriv --reuid=nobody --regid=nobody --clear-groups \
+        env HOME="$dir" XDG_RUNTIME_DIR="$dir" Hyprland --verify-config --config "$1"
+}
+verify "$dir/default.lua" || fail "Hyprland rejects the default config"
+if verify "$dir/broken.lua"; then
+    fail "the config check accepts a broken file, so it proves nothing"
+fi
+rm -rf "$dir" /tmp/kiosk /tmp/locales

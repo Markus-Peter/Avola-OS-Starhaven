@@ -1,0 +1,15 @@
+# Does nothing unless the virtual machine is started by the CI, which hands in
+# the credential "avola.bootcheck".
+[Unit]
+Description=Boot check for the CI
+ConditionCredential=avola.bootcheck
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/avola-vm/boot-check.sh
+StandardOutput=tty
+StandardError=inherit
+TTYPath=/dev/ttyS0
+
+[Install]
+WantedBy=multi-user.target
