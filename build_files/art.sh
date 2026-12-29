@@ -14,7 +14,9 @@ fetch Avola-Starhaven-Themes "${THEMES_COMMIT}" /tmp/themes
 # The shell, without its repository files.
 mkdir -p /out/usr/share/avola/themes /out/usr/share/sounds /out/usr/share/sddm/themes/avola-supernova
 cp -r /tmp/shell/shell /out/usr/share/avola/shell
-/usr/lib64/qt6/bin/qsb --qt6 -o /out/usr/share/avola/shell/accent.frag.qsb /out/usr/share/avola/shell/accent.frag
+for shader in accent glow; do
+    /usr/lib64/qt6/bin/qsb --qt6 -o "/out/usr/share/avola/shell/$shader.frag.qsb" "/out/usr/share/avola/shell/$shader.frag"
+done
 
 cp -r /tmp/themes/supernova /out/usr/share/avola/themes/supernova
 cp -r /out/usr/share/avola/themes/supernova/sounds/supernova-pulse /out/usr/share/sounds/supernova-pulse

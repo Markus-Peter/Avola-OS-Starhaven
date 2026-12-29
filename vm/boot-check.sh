@@ -75,6 +75,17 @@ desk layers | grep -q 'avola-notifications' || problem "the notification is not 
 # The host takes a picture of the screen now.
 echo "BOOTCHECK SCREEN desktop"
 sleep 20
+# A program installed now, for everyone or for one person, is found at once.
+applications=/var/lib/flatpak/exports/share/applications
+printf '[Desktop Entry]\nType=Application\nName=Boot check\nExec=true\n' > /tmp/bootcheck.desktop
+cp /tmp/bootcheck.desktop "$applications/org.avola.BootCheck.desktop" || problem "there is no folder for Flatpak programs"
+session cp /tmp/bootcheck.desktop "$(getent passwd test | cut -d: -f6)/.local/share/flatpak/exports/share/applications/org.avola.BootCheckOwn.desktop" \
+    || problem "there is no folder for a person's own Flatpak programs"
+sleep 3
+for id in org.avola.BootCheck org.avola.BootCheckOwn; do
+    [[ $(shell launcher knows "$id") == true ]] || problem "the launcher does not notice a new program ($id)"
+done
+rm -f "$applications/org.avola.BootCheck.desktop"
 # The launcher, then the lock screen and unlocking it with the password.
 shell launcher toggle
 sleep 3
@@ -260,6 +271,40 @@ sleep 5
 echo "BOOTCHECK SCREEN tiled"
 sleep 20
 shell settings hide dock covered
+# A pointer resting on an icon must not make the hiding dock flicker.
+point() { desk dispatch "hl.dsp.cursor.move({ x = $1, y = $2 })"; }
+point 650 798
+sleep 2
+point 650 771
+sleep 1
+before=$(shell settings hides)
+sleep 4
+[[ $(shell settings hides) == "$before" ]] || problem "the dock hides while the pointer is on it"
+echo "BOOTCHECK SCREEN dock"
+sleep 20
+point 400 300
+# A shadow instead of the halo, for bars and windows.
+shell settings set haloTogether true
+for value in -60 60; do
+    shell settings halo "$value"
+    sleep 3
+    if [[ $value == -60 ]]; then echo "BOOTCHECK SCREEN shadow"; else echo "BOOTCHECK SCREEN halo"; fi
+    sleep 20
+done
+shell settings set haloTogether false
+# The other arrangement: everything in one panel at the bottom, and back again.
+shell settings set arrangement '"bottom"'
+sleep 6
+echo "BOOTCHECK SCREEN bottom"
+sleep 20
+shell panel toggle settings
+sleep 4
+echo "BOOTCHECK SCREEN bottom-settings"
+sleep 20
+shell panel toggle settings
+shell settings set arrangement '"top"'
+sleep 5
+[[ $(desk layers | grep -c 'avola-dock') == 1 ]] || problem "the dock does not come back"
 # The screensaver at home.
 shell settings rest saver
 sleep 4
