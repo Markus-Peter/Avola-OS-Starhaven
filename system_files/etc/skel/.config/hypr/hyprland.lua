@@ -25,3 +25,26 @@ hl.config({
 -- Super+Return opens the terminal, Super+W closes the window.
 hl.bind("SUPER + RETURN", hl.dsp.exec_cmd("kitty"))
 hl.bind("SUPER + W", hl.dsp.window.close())
+
+-- The Avola shell: top bar, app search and settings.
+local shell = "/usr/share/avola/shell"
+hl.on("hyprland.start", function()
+    hl.exec_cmd("quickshell -p " .. shell)
+end)
+hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("quickshell ipc -p " .. shell .. " call launcher toggle"))
+
+-- Workspaces, as in Omarchy.
+for i = 1, 4 do
+    hl.bind("SUPER + " .. i, hl.dsp.focus({ workspace = i }))
+    hl.bind("SUPER + SHIFT + " .. i, hl.dsp.window.move({ workspace = i }))
+end
+
+-- The terminal that drops down over the right half.
+hl.window_rule({
+    name = "avola-dropdown",
+    match = { class = "^avola-dropdown$" },
+    float = true,
+    size = "monitor_w*0.5 monitor_h*0.6",
+    move = "monitor_w*0.5-8 56",
+    workspace = "special:avola-term",
+})

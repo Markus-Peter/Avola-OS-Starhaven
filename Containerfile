@@ -2,20 +2,22 @@
 
 # The package set from Avola-Packages, named by fingerprint. The workflow
 # reads this line and checks the set's proof of origin before building.
-ARG SET_IMAGE=ghcr.io/markus-peter/avola-starhaven@sha256:5b310ef1a96e62a543d86f3e22e63ef855ad9299d0dafd3e17a010ee3489bb0c
+ARG SET_IMAGE=ghcr.io/markus-peter/avola-starhaven@sha256:eeb09d857722dbc257e0a220040a44d90704372511c2f5de032546677c2e02ca
 
 FROM ${SET_IMAGE} AS set
 
 FROM quay.io/fedora-ostree-desktops/base-atomic:45
 
 ARG IMAGE_VERSION=45.local
+# The desktop shell from Avola-OS-Starhaven-Shell, at one fixed commit.
+ARG SHELL_COMMIT=16ec1a8827897ab1858d189ddd0fe275faef0ad5
 
 COPY system_files/ /
 
 # The set and build.sh are only visible during this step; they are not kept.
 RUN --mount=type=bind,from=set,source=/,target=/run/avola-set \
     --mount=type=bind,source=build_files,target=/run/avola-build \
-    IMAGE_VERSION="${IMAGE_VERSION}" bash /run/avola-build/build.sh
+    IMAGE_VERSION="${IMAGE_VERSION}" SHELL_COMMIT="${SHELL_COMMIT}" bash /run/avola-build/build.sh
 
 LABEL org.opencontainers.image.title="Avola Starhaven" \
       org.opencontainers.image.description="Avola Starhaven, a Hyprland desktop on Fedora Atomic" \

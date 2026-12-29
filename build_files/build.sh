@@ -25,6 +25,13 @@ packages=(
     default-fonts-core-sans
     default-fonts-core-mono
     glibc-langpack-en
+    # The shell and what its tray shows.
+    quickshell
+    pipewire
+    pipewire-pulseaudio
+    wireplumber
+    upower
+    adwaita-icon-theme
 )
 # No kernel packages: the image keeps the kernel of the base.
 dnf -y install --setopt=install_weak_deps=False --exclude='kernel*' "${packages[@]}"
@@ -32,6 +39,13 @@ dnf -y install --setopt=install_weak_deps=False --exclude='kernel*' "${packages[
 rm /etc/yum.repos.d/avola-set.repo
 dnf clean all
 rm -rf /var/lib/dnf /var/log/dnf5.log*
+
+# The shell, without its repository files.
+mkdir -p /usr/share/avola /tmp/shell
+curl -fsSL --retry 3 "https://github.com/Markus-Peter/Avola-OS-Starhaven-Shell/archive/${SHELL_COMMIT}.tar.gz" \
+    | tar -xz -C /tmp/shell --strip-components=1
+cp -r /tmp/shell/shell /usr/share/avola/shell
+rm -rf /tmp/shell
 
 systemctl enable sddm.service
 # Vienna time. An installer can offer a choice later.
@@ -59,7 +73,7 @@ for name in "${packages[@]}" weston; do
 done
 
 # Everything the set provides must come from the set, not from Fedora.
-for name in hyprland hyprutils hyprlang hyprgraphics hyprcursor aquamarine hyprwire; do
+for name in hyprland hyprutils hyprlang hyprgraphics hyprcursor aquamarine hyprwire quickshell; do
     release=$(rpm -q --qf '%{RELEASE}' "$name") || fail "$name is not installed"
     [[ $release == *.avola.* ]] || fail "$name is not from the set: $release"
 done
@@ -70,6 +84,7 @@ for file in \
     /usr/bin/sddm /usr/bin/weston /usr/bin/bootc /usr/bin/bootupctl \
     /usr/share/wayland-sessions/hyprland.desktop \
     /usr/share/X11/xkb/symbols/de \
+    /usr/bin/quickshell /usr/bin/nmcli /usr/bin/pgrep /usr/share/avola/shell/shell.qml \
     /etc/skel/.config/hypr/hyprland.lua /etc/xdg/kitty/kitty.conf \
     /etc/sddm/avola-weston.ini /etc/sddm.conf.d/50-avola.conf \
     /etc/vconsole.conf /etc/X11/xorg.conf.d/00-keyboard.conf /etc/locale.conf; do
