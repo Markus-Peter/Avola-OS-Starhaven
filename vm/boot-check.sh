@@ -150,23 +150,27 @@ desk getoption decoration:shadow:enabled -j
 desk getoption decoration:shadow:enabled -j | grep -qE '"(int|bool)": (1|true)' || problem "windows have no halo"
 [[ $(desk getoption decoration:rounding -j | grep -o '"int": [0-9]*') != '"int": 0' ]] || problem "the halo takes the round corners away"
 shell settings set windowHalo false
-# Two pointer shapes must look different on the screen.
+# Two pointer shapes must look different on the screen, over the desktop: programs
+# such as Swappy draw their own pointer. The first shape again has to look like before.
+pkill -x swappy
+pkill -x kitty
+sleep 3
 pointer() {
     shell settings set pointerShape "\"$1\""
     sleep 6
     # The pointer has not moved since the login: it is in the middle of the screen.
-    session grim -c -g '590,350 120x120' - | sha256sum
+    session grim -c -g '638,398 26x26' - | sha256sum
 }
 first=$(pointer classic)
 second=$(pointer wing)
-echo "pointer pictures: $first $second"
+third=$(pointer classic)
+echo "pointer pictures: $first $second $third"
+[[ $first == "$third" ]] || problem "the pointer test is not reliable"
 [[ $first != "$second" ]] || problem "the pointer shape does not change"
-shell settings set pointerShape '"classic"'
-pkill -x swappy
-pkill -x kitty
 # Avola's own programs. PLUG has to recognise the terminal once it is on.
-session bash /usr/share/avola/shell/run-app.sh kitty kitty >/dev/null 2>&1 &
-sleep 4
+session bash /usr/share/avola/shell/run-app.sh kitty kitty &
+sleep 8
+desk clients | grep -q 'class: kitty' || problem "the terminal does not open in its own unit"
 shell settings place plug p1
 shell panel toggle plug
 sleep 3
@@ -201,6 +205,8 @@ pkill -f bootc-image-switcher
 look_at ptla ptla ptla
 pkill -x ptla
 # Title bars on and off.
+session kitty >/dev/null 2>&1 &
+sleep 5
 shell settings set titleBars true
 sleep 6
 desk plugin list | grep -qi hyprbars || problem "the title bars do not load"
