@@ -45,6 +45,10 @@ hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
 -- Super+E opens the files.
 hl.bind("SUPER + E", hl.dsp.exec_cmd("nautilus --new-window"))
 
+-- Screenshots: Print takes an area, Shift+Print the whole screen.
+hl.bind("Print", hl.dsp.exec_cmd("avola-screenshot"))
+hl.bind("SHIFT + Print", hl.dsp.exec_cmd("avola-screenshot all"))
+
 -- The Avola shell: top bar, dock, app search, lock and settings.
 local shell = "/usr/share/avola/shell"
 hl.on("hyprland.start", function()

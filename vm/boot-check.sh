@@ -88,6 +88,12 @@ echo "$window" | grep -E '"(floating|size|at)"' -A3
 echo "$window" | grep -q '"floating": true' || problem "the window does not float"
 echo "BOOTCHECK SCREEN window"
 sleep 20
+# The screenshot editor opens with a picture of the whole screen.
+session avola-screenshot all >/dev/null 2>&1 &
+sleep 8
+desk clients | grep -qi 'swappy' || problem "the screenshot editor does not open"
+echo "BOOTCHECK SCREEN shot"
+sleep 20
 echo "--- shell log after the tests"
 late=$(find "/run/user/$uid/quickshell" -name '*.log' -type f -exec cat {} + 2>/dev/null)
 echo "$late" | tail -n 40
