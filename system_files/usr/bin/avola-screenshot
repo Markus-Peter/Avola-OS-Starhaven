@@ -1,0 +1,9 @@
+#!/usr/bin/bash
+# Drag an area (Esc cancels), then edit it. Ctrl+C copies; nothing is saved unless you ask.
+set -euo pipefail
+if [[ ${1:-} == all ]]; then
+    grim - | swappy -f -
+else
+    area=$(slurp) || exit 0
+    grim -g "$area" - | swappy -f -
+fi

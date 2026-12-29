@@ -1,0 +1,185 @@
+#!/usr/bin/python3 -I
+"""avola-speakers-awake – keep Bluetooth speakers from switching themselves off while Caffeine is on
+(Avola settings → Desktop → Caffeine → "Speakers awake"; Markus 2026-12-28). Off by default.
+
+  avola-speakers-awake status        JSON: on, level (1-5)
+  avola-speakers-awake on | off      the switch (kept); works at once when Caffeine is on
+  avola-speakers-awake level <1-5>   how strong the tone is (2 = tested on Markus's speaker)
+  avola-speakers-awake play          the tone once, to hear whether it can be heard
+  avola-speakers-awake start         (avola-caffeine) start the service if the switch is on
+  avola-speakers-awake run           (the service) the tone every 3 minutes
+
+Many Bluetooth speakers go off after some minutes without sound. While Caffeine is on, every connected Bluetooth
+output that nothing else is using gets 3 seconds of 25 Hz, too deep and too soft to be heard.
+
+The rule (Markus: no trouble like with the unplugged second screen): only a speaker that is there right now. It is
+looked up before every tone and never remembered. Nothing here connects, reconnects or switches on anything,
+changes the output or the volume, or plays on another output instead. No speaker, or it goes away: nothing happens.
+
+The service (avola-speakers-awake.service) is bound to avola-caffeine.service, so it ends together with Caffeine,
+however that ends.
+"""
+import json
+import math
+import os
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import wave
+from pathlib import Path
+
+CONF = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "avola/speakers-awake.json"
+UNIT, CAFFEINE = "avola-speakers-awake.service", "avola-caffeine.service"
+EVERY = 180                                        # seconds between two tones
+LEVELS = {1: -46, 2: -40, 3: -34, 4: -28, 5: -22}  # dB below full scale
+
+
+def settings():
+    try:
+        c = json.loads(CONF.read_text())
+        level = c.get("level")
+        return {"on": c.get("on") is True, "level": level if level in LEVELS else 2}
+    except (OSError, ValueError, AttributeError):
+        return {"on": False, "level": 2}
+
+
+def keep(**change):
+    c = {**settings(), **change}
+    CONF.parent.mkdir(parents=True, exist_ok=True)
+    new = CONF.with_suffix(".new")
+    new.write_text(json.dumps(c) + "\n")
+    new.replace(CONF)
+
+
+def outputs():
+    """[(name, in use by something else)] of the Bluetooth outputs that are connected right now."""
+    try:
+        r = subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=20)
+        nodes = json.loads(r.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    found = []
+    for n in nodes:
+        info = n.get("info") or {}
+        p = info.get("props") or {}
+        name = str(p.get("node.name", ""))
+        if p.get("media.class") == "Audio/Sink" and name.startswith("bluez_output"):
+            found.append((name, info.get("state") == "running"))
+    return found
+
+
+def make_tone(level):
+    """3 seconds of 25 Hz with a soft start and end, as a WAV file in the user's runtime folder (memory)."""
+    rate, secs, amp = 48000, 3.0, 10 ** (LEVELS[level] / 20) * 32767
+    data = bytearray()
+    for k in range(int(rate * secs)):
+        t = k / rate
+        v = int(amp * min(1, t / 0.7, (secs - t) / 0.7) * math.sin(2 * math.pi * 25 * t))
+        data += struct.pack("<hh", v, v)
+    fd, path = tempfile.mkstemp(prefix="avola-speakers-awake-", suffix=".wav", dir=os.environ.get("XDG_RUNTIME_DIR"))
+    with os.fdopen(fd, "wb") as f, wave.open(f, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(bytes(data))
+    return path
+
+
+# Only this output: gone → nothing is played, nowhere else either; and WirePlumber remembers nothing about it.
+PROPS = ('{ node.dont-fallback = true node.dont-reconnect = true node.dont-move = true '
+         'state.restore-props = false state.restore-target = false '
+         'application.name = "Avola" media.name = "Keeps the Bluetooth speaker awake" }')
+
+
+def play(names, path):
+    """The tone on these outputs at the same time. True when at least one played it."""
+    jobs = []
+    for name in names:
+        try:
+            jobs.append(subprocess.Popen(["pw-play", "--target", name, "-P", PROPS, path],
+                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        except OSError:
+            pass
+    end, ok = time.monotonic() + 15, False
+    for j in jobs:
+        try:
+            ok = j.wait(max(0.1, end - time.monotonic())) == 0 or ok
+        except subprocess.TimeoutExpired:            # the speaker went away in the middle
+            j.kill()
+            j.wait()
+    return ok
+
+
+def run():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))      # Caffeine ends: clean up and go
+    level, path = 0, ""
+    try:
+        while True:
+            want = settings()["level"]
+            free = [name for name, busy in outputs() if not busy]
+            if free:
+                if want != level:
+                    if path:
+                        os.unlink(path)
+                    path, level = make_tone(want), want
+                play(free, path)
+            time.sleep(EVERY)
+    finally:
+        if path:
+            Path(path).unlink(missing_ok=True)
+
+
+def systemctl(*a):
+    return subprocess.run(["systemctl", "--user", *a], capture_output=True).returncode
+
+
+def start():
+    if not settings()["on"] or systemctl("is-active", "--quiet", CAFFEINE):
+        return
+    systemctl("stop", UNIT)
+    systemctl("reset-failed", UNIT)
+    subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "--unit=" + UNIT[:-8],
+                    "--property=BindsTo=" + CAFFEINE, "--property=After=" + CAFFEINE,
+                    "--description=Avola: keeps Bluetooth speakers awake while Caffeine is on",
+                    str(Path(__file__).resolve()), "run"], capture_output=True)
+
+
+def main(a):
+    c = a[0] if a else ""
+    if c == "status":
+        print(json.dumps(settings()))
+    elif c == "on":
+        keep(on=True)
+        start()
+    elif c == "off":
+        keep(on=False)
+        systemctl("stop", UNIT)
+    elif c == "level" and len(a) == 2 and a[1] in "12345" and len(a[1]) == 1:
+        keep(level=int(a[1]))                      # the service reads it before every tone
+    elif c == "play":
+        names = [name for name, busy in outputs()]
+        if not names:
+            print("none")
+            return 1
+        path = make_tone(settings()["level"])
+        try:
+            ok = play(names, path)
+        finally:
+            os.unlink(path)
+        print("played" if ok else "failed")
+        return 0 if ok else 1
+    elif c == "start":
+        start()
+    elif c == "run":
+        run()
+    else:
+        print(__doc__)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
