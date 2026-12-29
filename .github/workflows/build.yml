@@ -1,0 +1,121 @@
+name: Build system image
+
+# The image is not published yet: that waits for the signing key.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/markus-peter/avola-os-starhaven-tuxedo
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    # bootc needs a newer Podman than ubuntu-24.04 has.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+          df -h /
+
+      - name: Check where the package set comes from
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set=$(sed -n 's/^ARG SET_IMAGE=//p' Containerfile)
+          [[ $set == ghcr.io/markus-peter/avola-starhaven@sha256:* ]]
+          gh attestation verify "oci://$set" \
+            --repo Markus-Peter/Avola-Packages \
+            --signer-workflow Markus-Peter/Avola-Packages/.github/workflows/build.yml \
+            --source-ref refs/heads/main \
+            --deny-self-hosted-runners \
+            --bundle-from-oci
+
+      - name: Choose the version number
+        id: version
+        run: echo "version=45.$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Build the image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          sudo podman build --pull=always \
+            --build-arg IMAGE_VERSION="$VERSION" \
+            -t localhost/starhaven:build .
+
+      - name: Image size
+        run: |
+          bytes=$(sudo podman image inspect --format '{{.Size}}' localhost/starhaven:build)
+          echo "Image size (unpacked): $(numfmt --to=si --suffix=B "$bytes")" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Make the virtual disk
+        run: |
+          sudo podman build --pull=never \
+            --build-arg BASE=localhost/starhaven:build \
+            -t localhost/starhaven:vm vm
+          mkdir -p disk
+          truncate -s 40G disk/disk.raw
+          sudo podman run --rm --privileged --pid=host \
+            --security-opt label=type:unconfined_t \
+            -v /dev:/dev \
+            -v /var/lib/containers:/var/lib/containers \
+            -v "$PWD/disk:/output" \
+            localhost/starhaven:vm \
+            bootc install to-disk --via-loopback --generic-image \
+              --filesystem btrfs --target-imgref "$IMAGE:dev" /output/disk.raw
+          sudo apt-get update
+          sudo apt-get install -y qemu-utils
+          sudo qemu-img convert -c -O qcow2 disk/disk.raw disk/avola-starhaven.qcow2
+          sudo rm disk/disk.raw
+          echo "Disk file: $(du -h disk/avola-starhaven.qcow2 | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: avola-starhaven-vm-disk
+          path: disk/avola-starhaven.qcow2
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Start the disk and check the boot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
+          # -snapshot: nothing is written back to the disk file.
+          status=0
+          sudo timeout 900 qemu-system-x86_64 \
+            -machine q35 -accel kvm -cpu host -smp 4 -m 6144 \
+            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            -drive if=pflash,format=raw,file=vars.fd \
+            -drive if=virtio,format=qcow2,file=disk/avola-starhaven.qcow2 \
+            -snapshot \
+            -device virtio-vga -display none \
+            -nic user,model=virtio-net-pci \
+            -smbios type=11,value=io.systemd.credential:avola.bootcheck=1 \
+            -serial file:serial.log -monitor none || status=$?
+          sudo cat serial.log | tr -d '\r' > boot.log
+          sed -n '/BOOTCHECK start/,$p' boot.log
+          if ! grep -q 'BOOTCHECK RESULT OK' boot.log; then
+            echo "Boot check failed (QEMU exit code $status). End of the serial output:" >&2
+            tail -n 100 boot.log >&2
+            exit 1
+          fi
+          echo "Boot check: started, login screen running, no failed units." >> "$GITHUB_STEP_SUMMARY"

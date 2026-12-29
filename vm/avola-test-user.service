@@ -1,0 +1,12 @@
+[Unit]
+Description=Create the test user of the virtual machine disk
+After=local-fs.target systemd-sysusers.service systemd-tmpfiles-setup.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/avola-vm/test-user.sh
+
+[Install]
+WantedBy=multi-user.target

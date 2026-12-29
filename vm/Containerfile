@@ -1,0 +1,10 @@
+# Only for the virtual disk file. This image is never pushed anywhere:
+# it adds a test user (and the CI's boot check) to the system image.
+ARG BASE
+FROM ${BASE}
+
+COPY test-user.sh boot-check.sh /usr/libexec/avola-vm/
+COPY avola-test-user.service avola-boot-check.service /usr/lib/systemd/system/
+
+RUN chmod 0755 /usr/libexec/avola-vm/*.sh && \
+    systemctl enable avola-test-user.service avola-boot-check.service
