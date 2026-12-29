@@ -80,9 +80,12 @@ sleep 30
 # The float button and Super+T use this.
 session kitty >/dev/null 2>&1 &
 sleep 8
-answer=$(desk dispatch "hl.dsp.window.float({ action = 'toggle' })")
-[[ $answer == ok ]] || problem "floating a window fails: $answer"
-sleep 2
+desk layers | grep -q 'avola-notifications' && problem "the notification does not go away"
+shell window float
+sleep 3
+window=$(desk activewindow -j)
+echo "$window" | grep -E '"(floating|size|at)"' -A3
+echo "$window" | grep -q '"floating": true' || problem "the window does not float"
 echo "BOOTCHECK SCREEN window"
 sleep 20
 echo "--- shell log after the tests"

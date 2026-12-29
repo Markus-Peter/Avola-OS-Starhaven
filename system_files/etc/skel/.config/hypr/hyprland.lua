@@ -29,7 +29,7 @@ hl.bind("SUPER + W", hl.dsp.window.close())
 -- Windows, as in Omarchy.
 hl.bind("SUPER + Q", hl.dsp.window.close())
 hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
-hl.bind("SUPER + T", hl.dsp.window.float({ action = "toggle" }))
+hl.bind("SUPER + T", hl.dsp.exec_cmd("quickshell ipc -p /usr/share/avola/shell call window float"))
 hl.bind("SUPER + J", hl.dsp.layout("togglesplit"))
 for key, side in pairs({ left = "l", right = "r", up = "u", down = "d" }) do
     hl.bind("SUPER + " .. key, hl.dsp.focus({ direction = side }))
