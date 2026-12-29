@@ -23,6 +23,7 @@ bash /run/avola-build/codecs.sh
 
 packages=(
     hyprland
+    hyprbars
     sddm
     sddm-wayland-generic
     kitty
@@ -106,7 +107,7 @@ kernels=(/usr/lib/modules/*/)
 [[ ${#kernels[@]} == 1 ]] || fail "there is more than one kernel: ${kernels[*]}"
 
 # Everything the set provides must come from the set, not from Fedora.
-for name in hyprland hyprutils hyprlang hyprgraphics hyprcursor aquamarine hyprwire quickshell; do
+for name in hyprland hyprbars hyprutils hyprlang hyprgraphics hyprcursor aquamarine hyprwire quickshell; do
     release=$(rpm -q --qf '%{RELEASE}' "$name") || fail "$name is not installed"
     [[ $release == *.avola.* ]] || fail "$name is not from the set: $release"
 done

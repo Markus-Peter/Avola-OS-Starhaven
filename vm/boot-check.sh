@@ -24,6 +24,7 @@ systemctl is-active --quiet display-manager.service || problem "the login manage
 # Process names are cut to 15 characters (sddm-greeter-qt6).
 pgrep -x sddm-greeter-qt >/dev/null || problem "the login screen is not running"
 pgrep -x weston >/dev/null || problem "weston is not running"
+[[ -d /root/ ]] || problem "there is no home for root"
 id test >/dev/null || problem "the test user is missing"
 # A picture of the login screen.
 echo "BOOTCHECK SCREEN login"
@@ -54,7 +55,8 @@ for layer in avola-dock avola-wallpaper; do
 done
 session() {
     runuser -u test -- env XDG_RUNTIME_DIR="/run/user/$uid" HYPRLAND_INSTANCE_SIGNATURE="$instance" \
-        WAYLAND_DISPLAY=wayland-1 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
+        WAYLAND_DISPLAY=wayland-1 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        QT_QPA_PLATFORMTHEME=qt6ct "$@"
 }
 shell() {
     session quickshell ipc -p /usr/share/avola/shell call "$@"
@@ -142,19 +144,26 @@ sleep 2
 # Round corners and the shadow, lost in build 3.
 desk getoption decoration:rounding | head -n 1
 [[ $(desk getoption decoration:rounding -j | grep -o '"int": [0-9]*') != '"int": 0' ]] || problem "windows have no round corners"
+shell settings set windowHalo true
+sleep 2
+desk getoption decoration:shadow:enabled -j
 desk getoption decoration:shadow:enabled -j | grep -qE '"(int|bool)": (1|true)' || problem "windows have no halo"
+[[ $(desk getoption decoration:rounding -j | grep -o '"int": [0-9]*') != '"int": 0' ]] || problem "the halo takes the round corners away"
+shell settings set windowHalo false
 # Two pointer shapes must look different on the screen.
 pointer() {
     shell settings set pointerShape "\"$1\""
     sleep 6
-    desk dispatch "hl.dsp.cursor.move({ x = 400, y = 300 })" >/dev/null
-    sleep 1
-    session grim -c -g '380,280 60x60' - | sha256sum
+    # The pointer has not moved since the login: it is in the middle of the screen.
+    session grim -c -g '590,350 120x120' - | sha256sum
 }
 first=$(pointer classic)
 second=$(pointer wing)
+echo "pointer pictures: $first $second"
 [[ $first != "$second" ]] || problem "the pointer shape does not change"
 shell settings set pointerShape '"classic"'
+pkill -x swappy
+pkill -x kitty
 # Avola's own programs. PLUG has to recognise the terminal once it is on.
 session bash /usr/share/avola/shell/run-app.sh kitty kitty >/dev/null 2>&1 &
 sleep 4
@@ -168,7 +177,7 @@ sleep 3
 session systemd-run --user --scope --quiet --slice=app.slice \
     --unit=app-kitty-curl.scope -- curl -s -m 10 -o /dev/null https://fedoraproject.org || echo "curl was held back"
 sleep 5
-plug=$(session app-plug status --json)
+plug=$(app-plug status --json)    # as administrator: this script is not the person at the screen
 echo "$plug" | head -c 3000
 echo
 grep -q '"id": *"kitty"' <<<"$plug" || problem "PLUG does not recognise the terminal"
