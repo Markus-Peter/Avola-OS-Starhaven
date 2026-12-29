@@ -151,6 +151,13 @@ sleep 20
 shell settings set tiling true
 sleep 3
 desk clients -j | grep -q '"floating": false' || problem "tiling does not come back"
+# A tiled window beside fixed bars: the gaps, and the applet in the dock.
+pkill -x swappy
+shell settings hide dock always
+sleep 5
+echo "BOOTCHECK SCREEN tiled"
+sleep 20
+shell settings hide dock covered
 # The screensaver at home.
 shell settings saver true
 sleep 4
