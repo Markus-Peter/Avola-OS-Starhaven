@@ -1,0 +1,166 @@
+# Everything beyond the desktop itself. One package per line, build.sh installs them all.
+# Passwords, network, printers, disks, archives
+gnome-keyring
+gnome-keyring-pam
+git-credential-libsecret
+nm-connection-editor
+NetworkManager-openvpn-gnome
+NetworkManager-openconnect-gnome
+system-config-printer
+gnome-disk-utility
+file-roller
+libnotify
+xdg-terminal-exec
+xdg-desktop-portal-wlr
+switcheroo-control
+libappindicator-gtk3
+fastfetch
+# Colours of Qt programs
+qt6ct
+qt6-qtsvg
+# Files: search, preview, phones, Windows shares, thumbnails
+sushi
+localsearch
+gvfs
+gvfs-smb
+glycin-thumbnailer
+ffmpegthumbnailer
+papers-thumbnailer
+nautilus-dropbox
+dropbox
+python3-gpg
+# Containers and other Linux systems
+podman-compose
+distrobox
+toolbox
+docker-ce
+docker-ce-cli
+containerd.io
+docker-buildx-plugin
+docker-compose-plugin
+docker-ce-rootless-extras
+# Virtual machines
+virt-manager
+libvirt
+qemu-kvm
+edk2-ovmf
+swtpm
+virt-viewer
+virt-install
+virtiofsd
+libvirt-nss
+qemu-img
+qemu-device-usb-redirect
+qemu-char-spice
+qemu-device-display-virtio-gpu
+qemu-device-display-virtio-vga
+qemu-user-static
+qemu-user-binfmt
+usbip
+freerdp
+# Web admin, off by default
+cockpit
+cockpit-machines
+cockpit-podman
+cockpit-storaged
+cockpit-networkmanager
+cockpit-selinux
+cockpit-ostree
+# Programming
+git
+git-lfs
+git-subtree
+git-svn
+gh
+ShellCheck
+direnv
+strace
+gdb
+just
+glow
+python3-pip
+gcc
+gcc-c++
+make
+genisoimage
+util-linux-script
+udica
+osbuild-selinux
+setools-console
+fish
+zsh
+# Watching and measuring the machine
+vulkan-tools
+nvtop
+powertop
+powerstat
+lm_sensors
+bcc
+bpftrace
+bpftop
+trace-cmd
+iotop-c
+sysprof
+tiptop
+nicstat
+evtest
+# Devices
+input-remapper
+libratbag-ratbagd
+ddcutil
+android-tools
+libimobiledevice
+ifuse
+usbmuxd
+hplip
+foo2zjs
+printer-driver-brlaser
+# Networks
+tailscale
+wireguard-tools
+samba
+samba-winbind-clients
+samba-winbind-modules
+samba-dcerpc
+samba-ldb-ldap-modules
+sssd-nfs-idmap
+krb5-workstation
+adcli
+oddjob-mkhomedir
+davfs2
+autofs
+waypipe
+# Encrypted folders
+cryfs
+gocryptfs
+gnupg2-scdaemon
+# PLUG
+nftables
+sqlite-libs
+dbus-libs
+python3-gobject-base
+# Dictation
+wtype
+vulkan-loader
+alsa-lib
+pipewire-alsa
+# Older downloaded programs
+fuse
+fuse-libs
+libxcrypt-compat
+mesa-libGLU
+xrandr
+7zip-standalone
+pulseaudio-utils
+# Fonts
+cascadia-code-fonts
+jetbrains-mono-fonts-all
+opendyslexic-fonts
+# What Avola's own commands use
+policycoreutils-python-utils
+jq
+skopeo
+openssh-clients
+gettext-runtime
+file
+desktop-file-utils

@@ -16,8 +16,14 @@ priority=1
 gpgcheck=0
 REPO
 
+# Some packages install into /opt, a link to this folder.
+mkdir -p /var/opt
+bash /run/avola-build/repos.sh
+bash /run/avola-build/codecs.sh
+
 packages=(
     hyprland
+    hyprbars
     sddm
     sddm-wayland-generic
     kitty
@@ -55,8 +61,16 @@ packages=(
     # A phone on a cable shows up in Files.
     gvfs-mtp
 )
+mapfile -t more < <(grep -vE '^(#|$)' /run/avola-build/packages.txt)
+packages+=("${more[@]}")
+# Ours, copied before; the package brings a file of the same name.
+cp -p /usr/bin/dropbox /tmp/our-dropbox
 # No kernel packages: the image keeps the kernel of the base.
-dnf -y install --setopt=install_weak_deps=False --exclude='kernel*' "${packages[@]}"
+no_kernel=(--exclude=kernel --exclude=kernel-core '--exclude=kernel-modules*' '--exclude=kernel-devel*' '--exclude=kernel-debug*')
+dnf -y install --setopt=install_weak_deps=False "${no_kernel[@]}" "${packages[@]}"
+mv /usr/bin/dropbox /usr/libexec/avola-dropbox/dropbox-launcher
+mv /tmp/our-dropbox /usr/bin/dropbox
+bash /run/avola-build/extras.sh
 
 rm /etc/yum.repos.d/avola-set.repo
 dnf clean all
@@ -89,8 +103,11 @@ for name in "${packages[@]}" weston; do
     rpm -q "$name" >/dev/null || fail "package $name is not installed"
 done
 
+kernels=(/usr/lib/modules/*/)
+[[ ${#kernels[@]} == 1 ]] || fail "there is more than one kernel: ${kernels[*]}"
+
 # Everything the set provides must come from the set, not from Fedora.
-for name in hyprland hyprutils hyprlang hyprgraphics hyprcursor aquamarine hyprwire quickshell; do
+for name in hyprland hyprbars hyprutils hyprlang hyprgraphics hyprcursor aquamarine hyprwire quickshell; do
     release=$(rpm -q --qf '%{RELEASE}' "$name") || fail "$name is not installed"
     [[ $release == *.avola.* ]] || fail "$name is not from the set: $release"
 done

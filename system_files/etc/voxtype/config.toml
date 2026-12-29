@@ -1,0 +1,20 @@
+# Voxtype's settings for every user. Your own ~/.config/voxtype/config.toml replaces
+# this file completely (`voxtype configure` makes one). The key is Super+A.
+engine = "parakeet"
+
+[hotkey]
+# Hyprland's shortcut runs avola-dictate; Voxtype listens to no keys itself.
+enabled = false
+
+[parakeet]
+# English and 24 more European languages, German included. 740 MB, downloaded at the first Super+A.
+model = "parakeet-tdt-0.6b-v3-Q8_0.gguf"
+gguf_backend = "auto"
+
+[output]
+mode = "type"
+driver_order = ["wtype", "clipboard"]
+fallback_to_clipboard = true
+
+[osd]
+enabled = false

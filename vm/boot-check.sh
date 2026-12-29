@@ -9,6 +9,8 @@ problem() {
 }
 
 echo "BOOTCHECK start"
+# The Flatpaks are checked at the end; downloading them now would slow the test down.
+systemctl stop avola-flathub.timer
 state=$(timeout 600 systemctl is-system-running --wait)
 echo "system state: $state"
 # Give the login screen time to start, or to crash.
@@ -22,6 +24,7 @@ systemctl is-active --quiet display-manager.service || problem "the login manage
 # Process names are cut to 15 characters (sddm-greeter-qt6).
 pgrep -x sddm-greeter-qt >/dev/null || problem "the login screen is not running"
 pgrep -x weston >/dev/null || problem "weston is not running"
+[[ -d /root/ ]] || problem "there is no home for root"
 id test >/dev/null || problem "the test user is missing"
 # A picture of the login screen.
 echo "BOOTCHECK SCREEN login"
@@ -52,11 +55,17 @@ for layer in avola-dock avola-wallpaper; do
 done
 session() {
     runuser -u test -- env XDG_RUNTIME_DIR="/run/user/$uid" HYPRLAND_INSTANCE_SIGNATURE="$instance" \
-        WAYLAND_DISPLAY=wayland-1 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
+        WAYLAND_DISPLAY=wayland-1 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        QT_QPA_PLATFORMTHEME=qt6ct "$@"
 }
 shell() {
     session quickshell ipc -p /usr/share/avola/shell call "$@"
 }
+# PTLA-portal's welcome comes at the first login.
+desk clients | grep -q 'PTLA' || problem "PTLA-portal does not welcome a new user"
+echo "BOOTCHECK SCREEN welcome"
+sleep 20
+pkill -x ptla
 session gdbus call --session --dest org.freedesktop.Notifications \
     --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify \
     "Boot check" 0 "" "A test message" "Notifications work." "[]" "{}" 20000 >/dev/null \
@@ -132,6 +141,93 @@ sleep 4
 desk clients | grep -q 'Avola settings' || problem "the settings window does not open"
 shell settings window
 sleep 2
+# Round corners and the shadow, lost in build 3.
+desk getoption decoration:rounding | head -n 1
+[[ $(desk getoption decoration:rounding -j | grep -o '"int": [0-9]*') != '"int": 0' ]] || problem "windows have no round corners"
+shell settings set windowHalo true
+sleep 2
+desk getoption decoration:shadow:enabled -j
+desk getoption decoration:shadow:enabled -j | grep -qE '"(int|bool)": (1|true)' || problem "windows have no halo"
+[[ $(desk getoption decoration:rounding -j | grep -o '"int": [0-9]*') != '"int": 0' ]] || problem "the halo takes the round corners away"
+shell settings set windowHalo false
+# Two pointer shapes must look different on the screen, over the desktop: programs
+# such as Swappy draw their own pointer. The first shape again has to look like before.
+pkill -x swappy
+pkill -x kitty
+sleep 3
+pointer() {
+    shell settings set pointerShape "\"$1\""
+    sleep 6
+    # The pointer has not moved since the login: it is in the middle of the screen.
+    session grim -c -g '638,398 26x26' - | sha256sum
+}
+first=$(pointer classic)
+second=$(pointer wing)
+third=$(pointer classic)
+echo "pointer pictures: $first $second $third"
+[[ $first == "$third" ]] || problem "the pointer test is not reliable"
+[[ $first != "$second" ]] || problem "the pointer shape does not change"
+# Avola's own programs. PLUG has to recognise the terminal once it is on.
+session bash /usr/share/avola/shell/run-app.sh kitty kitty &
+sleep 8
+desk clients | grep -q 'class: kitty' || problem "the terminal does not open in its own unit"
+shell settings place plug p1
+shell panel toggle plug
+sleep 3
+echo "BOOTCHECK SCREEN plug"
+sleep 15
+systemctl start app-plug.service || problem "PLUG's engine does not start"
+sleep 3
+session systemd-run --user --scope --quiet --slice=app.slice \
+    --unit=app-kitty-curl.scope -- curl -s -m 10 -o /dev/null https://fedoraproject.org || echo "curl was held back"
+sleep 5
+plug=$(app-plug status --json)    # as administrator: this script is not the person at the screen
+echo "$plug" | head -c 3000
+echo
+grep -q '"id": *"kitty"' <<<"$plug" || problem "PLUG does not recognise the terminal"
+echo "BOOTCHECK SCREEN plug-app"
+sleep 15
+shell panel toggle plug
+systemctl stop app-plug.service
+look_at() {    # picture, title or class, command
+    local name=$1 match=$2
+    shift 2
+    session "$@" >/dev/null 2>&1 &
+    sleep 10
+    desk clients | grep -qi "$match" || problem "$name does not open"
+    echo "BOOTCHECK SCREEN $name"
+    sleep 15
+}
+look_at plug-window plug app-plug window
+pkill -f app-plug/window
+look_at slide 'switcher' bootc-image-switcher
+pkill -f bootc-image-switcher
+look_at ptla ptla ptla
+pkill -x ptla
+# Title bars on and off.
+session kitty >/dev/null 2>&1 &
+sleep 5
+shell settings set titleBars true
+sleep 6
+desk plugin list | grep -qi hyprbars || problem "the title bars do not load"
+echo "BOOTCHECK SCREEN bars"
+sleep 15
+errors=$(desk configerrors)
+[[ -z ${errors//[[:space:]]/} ]] || problem "the title bars bring errors: $errors"
+shell settings set titleBars false
+sleep 4
+desk plugin list | grep -qi hyprbars && problem "the title bars do not go away"
+pgrep -x Hyprland >/dev/null || problem "Hyprland stopped with the title bars"
+# Screen sharing, dictation, containers, virtual machines, Flathub.
+session gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+    | grep -q 'org.freedesktop.portal.ScreenCast' || problem "programs cannot share the screen"
+session voxtype --version || problem "dictation does not start"
+docker version >/dev/null || problem "Docker does not answer"
+virsh -c qemu:///system list >/dev/null || problem "virtual machines do not answer"
+flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+while read -r app; do
+    flatpak remote-info --system flathub "$app" >/dev/null || problem "$app is not on Flathub"
+done < /usr/share/avola/flatpaks.txt
 # Applets move into the side panels and the dock.
 shell settings place meters p1
 shell settings place clock p3
@@ -165,12 +261,12 @@ echo "BOOTCHECK SCREEN tiled"
 sleep 20
 shell settings hide dock covered
 # The screensaver at home.
-shell settings saver true
+shell settings rest saver
 sleep 4
 desk layers | grep -q 'avola-saver' || problem "the screensaver does not show"
 echo "BOOTCHECK SCREEN saver"
 sleep 20
-shell settings saver false
+shell settings rest ""
 sleep 2
 # A second screen gets its own bar.
 shell settings set screens '"all"'
@@ -259,13 +355,28 @@ sleep 2
 # USB devices stay with this computer.
 [[ $(session gsettings --schemadir /usr/share/glib-2.0/schemas list-schemas | grep -c virt-manager) == 0 ]] \
     && { grep -q 'auto-redirect=false' /etc/dconf/db/local.d/00-avola || problem "the USB rule for virtual machines is missing"; }
-# Caffeine on: after one minute without input the screensaver comes by itself.
+# Caffeine on: after one minute without input the screen rests by itself, also with
+# Firefox and a terminal open. A key wakes it.
+session firefox about:blank >/dev/null 2>&1 &
+sleep 15
 shell settings set caffeineAfter 1
-shell settings set caffeineScreen '"saver"'
 session avola-caffeine on
-sleep 110
-[[ $(shell settings resting) == true ]] || problem "the screensaver does not start by itself"
-shell settings saver false
+powered() { desk monitors -j | grep -m1 -o '"dpmsStatus": [a-z]*'; }
+for how in saver off; do
+    shell settings set caffeineScreen "\"$how\""
+    session wtype -k Shift_L
+    sleep 85
+    echo "rest $how: $(shell settings resting), $(powered)"
+    [[ $(shell settings resting) == "$how" ]] || problem "the screen does not rest by itself ($how)"
+    if [[ $how == off ]]; then
+        [[ $(powered) == *false ]] || problem "the screen is not switched off"
+    fi
+    session wtype -k Shift_L
+    sleep 4
+    [[ -z $(shell settings resting) ]] || problem "a key does not wake the screen ($how)"
+    [[ $(powered) == *true ]] || problem "the screen stays off after a key"
+done
+pkill firefox
 session avola-caffeine off
 shell settings set caffeineScreen '"on"'
 sleep 3

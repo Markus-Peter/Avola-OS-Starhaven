@@ -1,0 +1,595 @@
+#!/usr/bin/bash
+# avola-app – apps installed on request into the user's home, straight from their publisher:
+# apps a public Avola OS image may NOT include (their licences don't allow redistribution) and
+# apps whose publisher ships them outside Flathub. PTLA-portal ("Portal to Lovely Apps") is the
+# one place that offers them (Markus 2026-12-20) – the image has no "… – click to install" menu
+# entries any more; once installed, the app's own menu entry appears.
+#
+#   avola-app install <app> [--launch]   download and install (and start it)
+#   avola-app remove <app>               remove it again (its menu entry goes too)
+#   avola-app update [<app>|all]         newest version of installed apps
+#   avola-app list                       app <TAB> installed version or "-"
+#   avola-app migrate                      takes over entries from before the Avola rename
+#
+# Apps: claude-desktop  Claude Desktop – AppImage of the community repackaging
+#                       github.com/aaddrick/claude-desktop-debian
+#       vscode          Visual Studio Code – Microsoft's own Linux build (tar.gz)
+#       proton-pass, proton-mail, proton-authenticator
+#                       Proton's own Fedora rpm from proton.me – only after its SHA-512 matches
+#                       the one in Proton's version.json, and only if everything the rpm needs is
+#                       already in the image; otherwise nothing is installed (Markus 2026-12-20,
+#                       claude/proton-apps-rpm-handover.md).
+#       sublime-text    Sublime Text – Sublime HQ's own tarball; its gpg signature must be by
+#                       Sublime HQ's key (fetched and fingerprint-checked by the image build)
+#       chatgpt         ChatGPT (preview) – OpenAI's rpm from OpenAI's signed repository; repository
+#                       key pinned by fingerprint, signed index → package list → rpm checksum
+#
+# Files: ~/.local/share/avola/apps/<app>/ and <app>.version; the menu entry
+# ~/.local/share/applications/avola-<app>.desktop.
+# avola-app-update.timer runs "update all" once a day (also brew update +
+# upgrade, if Homebrew was set up with avola-brew).
+set -euo pipefail
+
+DATA=${XDG_DATA_HOME:-$HOME/.local/share}
+DIR=${DATA}/avola/apps
+# Before the shell's one-time home migration (Avola rename 2026-12-19): the old folder
+[[ -e ${DIR} || ! -d ${DATA}/gladsheim/apps || -L ${DATA}/gladsheim ]] || DIR=${DATA}/gladsheim/apps
+DESK=${DATA}/applications
+BIN=${HOME}/.local/bin
+ALL=(claude-desktop vscode proton-pass proton-mail proton-authenticator sublime-text chatgpt)
+QUIET=0
+CLEANUP=""
+trap '[[ -n ${CLEANUP} ]] && rm -rf "${CLEANUP}"' EXIT
+
+die() { echo "avola-app: $*" >&2; notify "Avola apps" "$*"; exit 1; }
+
+notify() { # <title> <text> – in the notification area, also when started from the menu
+    [[ ${QUIET} == 1 ]] && { echo "$1: $2"; return 0; }
+    busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+        org.freedesktop.Notifications Notify 'susssasa{sv}i' \
+        "Avola OS" 0 system-software-install "$1" "$2" 0 0 5000 >/dev/null 2>&1 || true
+    echo "$1: $2"
+}
+
+title() {
+    case $1 in
+        claude-desktop) echo "Claude Desktop" ;;
+        vscode)         echo "Visual Studio Code" ;;
+        proton-pass)    echo "Proton Pass" ;;
+        proton-mail)    echo "Proton Mail" ;;
+        proton-authenticator) echo "Proton Authenticator" ;;
+        sublime-text)   echo "Sublime Text" ;;
+        chatgpt)        echo "ChatGPT" ;;
+        *)              die "unknown app '$1' (known: ${ALL[*]})" ;;
+    esac
+}
+
+installed_version() { cat "${DIR}/$1.version" 2>/dev/null || echo "-"; }
+
+refresh_menu() {
+    command -v update-desktop-database >/dev/null && update-desktop-database "${DESK}" 2>/dev/null || true
+    command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+}
+
+# --- Recipes: latest_<app> prints "<version> <url> [sha256]"; place_<app>
+#     installs a downloaded file into <new dir> --------------------------------
+
+latest_claude-desktop() {
+    local json tag url
+    json=$(curl -fsSL --max-time 30 https://api.github.com/repos/aaddrick/claude-desktop-debian/releases/latest) \
+        || die "GitHub could not be reached"
+    tag=$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' <<< "${json}" | head -n1)
+    url=$(grep -oE '"browser_download_url": *"[^"]+"' <<< "${json}" | cut -d'"' -f4 \
+          | grep -E '(amd64|x86_64)\.AppImage$' | head -n1 || true)
+    [[ -n ${tag} && -n ${url} ]] || die "no Claude Desktop AppImage in the latest release"
+    echo "${tag} ${url}"
+}
+
+place_claude-desktop() { # <file> <new dir>
+    chmod +x "$1"
+    # Unpacked once, so it runs without FUSE and starts faster
+    (cd "$(dirname "$1")" && "$1" --appimage-extract >/dev/null)
+    mv "$(dirname "$1")/squashfs-root" "$2"
+    test -x "$2/AppRun"
+}
+
+desktop_claude-desktop() { # <app dir>
+    local emb wm icon
+    emb=$(find "$1" -maxdepth 1 -name '*.desktop' | head -n1)
+    wm=$(sed -n 's/^StartupWMClass=//p' "${emb}" 2>/dev/null | head -n1)
+    icon=$(find "$1" -maxdepth 1 -name '*.png' | head -n1)
+    cat <<EOF
+[Desktop Entry]
+Type=Application
+Name=Claude Desktop
+Comment=Claude Desktop for Linux (community repackaging, installed by avola-app)
+Exec="$1/AppRun" %u
+Icon=${icon:-claude}
+Terminal=false
+Categories=Network;Utility;
+MimeType=x-scheme-handler/claude;
+StartupWMClass=${wm:-Claude}
+EOF
+}
+
+latest_vscode() {
+    local json ver url sha
+    json=$(curl -fsSL --max-time 30 https://update.code.visualstudio.com/api/update/linux-x64/stable/latest) \
+        || die "Microsoft's update server could not be reached"
+    ver=$(sed -n 's/.*"productVersion": *"\([^"]*\)".*/\1/p' <<< "${json}")
+    url=$(sed -n 's/.*"url": *"\([^"]*\)".*/\1/p' <<< "${json}")
+    sha=$(sed -n 's/.*"sha256hash": *"\([^"]*\)".*/\1/p' <<< "${json}")
+    [[ -n ${ver} && -n ${url} ]] || die "no VS Code download found"
+    echo "${ver} ${url} ${sha}"
+}
+
+place_vscode() { # <file> <new dir>
+    mkdir -p "$2"
+    tar -xzf "$1" -C "$2" --strip-components=1
+    test -x "$2/code"
+    mkdir -p "${BIN}"
+    ln -sfn "${DIR}/vscode/bin/code" "${BIN}/code"
+}
+
+desktop_vscode() { # <app dir>
+    cat <<EOF
+[Desktop Entry]
+Type=Application
+Name=Visual Studio Code
+GenericName=Text Editor
+Comment=Microsoft's VS Code, installed by avola-app
+Exec="$1/code" %F
+Icon=$1/resources/app/resources/linux/code.png
+Terminal=false
+Categories=Development;IDE;TextEditor;
+MimeType=text/plain;inode/directory;application/x-code-workspace;x-scheme-handler/vscode;
+StartupWMClass=Code
+Actions=new-empty-window;
+
+[Desktop Action new-empty-window]
+Name=New Empty Window
+Exec="$1/code" --new-window %F
+EOF
+}
+
+# --- Proton's apps: the stable rpm Proton lists in its version.json --------------------------
+# Proton publishes the file and its SHA-512 there (its support page for Proton Authenticator shows
+# the same check by hand). The rpm is unpacked into the home folder – no root, no rpm database.
+# Everything is checked before anything is moved into place: download → SHA-512 → the image has
+# all the rpm needs → unpack → a working menu entry. Any step fails: nothing is installed.
+
+proton_json() {
+    case $1 in
+        proton-pass)          echo https://proton.me/download/PassDesktop/linux/x64/version.json ;;
+        proton-mail)          echo https://proton.me/download/mail/linux/version.json ;;
+        proton-authenticator) echo https://proton.me/download/authenticator/linux/version.json ;;
+    esac
+}
+
+proton_pick() { # version.json on stdin → "<version> <rpm url> sha512:<hex>"; anything odd → exit 1
+    python3 -I -c '
+import json, re, sys
+try:
+    data = json.load(sys.stdin)
+except ValueError:
+    sys.exit("version.json is not valid JSON")
+stable = [r for r in data.get("Releases", []) if isinstance(r, dict) and r.get("CategoryName") == "Stable"]
+if not stable:
+    sys.exit("no stable release in version.json")
+rel = stable[0]                      # newest first, as Flathub reads it
+ver = str(rel.get("Version", ""))
+if not re.fullmatch(r"[0-9][0-9A-Za-z.+~_-]{0,40}", ver):
+    sys.exit("no usable version number")
+rpms = [f for f in rel.get("File", []) if isinstance(f, dict) and str(f.get("Url", "")).endswith(".rpm")]
+if len(rpms) != 1:
+    sys.exit(f"expected one .rpm in the stable release, found {len(rpms)}")
+url = str(rpms[0].get("Url", ""))
+sha = str(rpms[0].get("Sha512CheckSum", "")).lower()
+if not re.fullmatch(r"https://proton\.me/download/[A-Za-z0-9._/-]+\.rpm", url):
+    sys.exit("the rpm is not on proton.me/download")
+if not re.fullmatch(r"[0-9a-f]{128}", sha):
+    sys.exit("no SHA-512 for the rpm")
+print(ver, url, "sha512:" + sha)
+'
+}
+
+latest_proton() { # <app>
+    local json info
+    json=$(curl -fsSL --max-time 30 "$(proton_json "$1")") || die "$(title "$1"): proton.me could not be reached"
+    info=$(proton_pick <<< "${json}" 2>&1) || die "$(title "$1"): ${info} – nothing installed"
+    echo "${info}"
+}
+
+place_rpm() { # <rpm> <new dir> <app> – unpack, but only if the image has everything the rpm needs
+    local rpm=$1 new=$2 app=$3 req name own missing=() msg
+    own=$( { rpm -qp --provides "${rpm}"; rpm -qlp "${rpm}"; } 2>/dev/null | awk '{print $1}')
+    while read -r req; do
+        [[ -n ${req} ]] || continue
+        name=${req%% *}
+        case ${name} in rpmlib\(*|config\(*) continue ;; esac
+        grep -qxF -- "${name}" <<< "${own}" && continue
+        rpm -q --whatprovides "${name}" >/dev/null 2>&1 && continue
+        missing+=("${name}")
+    done < <(rpm -qp --requires "${rpm}" 2>/dev/null | sort -u)
+    (( ${#missing[@]} == 0 )) || die "$(title "${app}") needs parts this image doesn't have (${missing[*]}) – nothing installed"
+    mkdir -p "${new}"
+    (cd "${new}" && rpm2cpio "${rpm}" | cpio -idm --quiet --no-absolute-filenames) \
+        || die "$(title "${app}"): the rpm could not be unpacked – nothing installed"
+    # the menu entry is made (and checked) now, while nothing is in place yet
+    msg=$(desktop_rpm "${new}" "${DIR}/${app}" 2>&1 > "${new}/.avola-menu.desktop") \
+        || die "$(title "${app}"): ${msg##*$'\n'} – nothing installed"
+}
+
+desktop_rpm() { # <unpacked dir> <final dir> – the rpm's own menu entry, pointed at the home folder
+    python3 -I - "$1" "$2" <<'PY'
+import glob, os, re, sys
+root, final = os.path.realpath(sys.argv[1]), sys.argv[2]
+entries = sorted(glob.glob(os.path.join(root, "usr/share/applications/*.desktop")))
+if not entries:
+    sys.exit("the rpm has no menu entry")
+lines = open(entries[0], encoding="utf-8", errors="replace").read().splitlines()
+
+def resolve(cmd):
+    path = cmd if cmd.startswith("/") else "/usr/bin/" + cmd
+    for _ in range(16):                       # the rpm's links point at /usr/…, /opt/…
+        full = root + path
+        if not os.path.islink(full):
+            break
+        target = os.readlink(full)
+        path = target if target.startswith("/") else os.path.normpath(os.path.join(os.path.dirname(path), target))
+    full = os.path.realpath(root + path)
+    if not full.startswith(root + os.sep) or not (os.path.isfile(full) and os.access(full, os.X_OK)):
+        sys.exit(f"the program {cmd} is not in the rpm")
+    with open(full, "rb") as f:
+        script = f.read(2) == b"#!"
+    if script:                                # a start script that calls the rpm's own files by
+        text = open(full, encoding="utf-8", errors="replace").read()   # /usr or /opt path: point
+        head, _, body = text.partition("\n")                             # them into the home folder
+        own = sorted({p for p in re.findall(r"/(?:usr|opt)/[A-Za-z0-9._+@/-]+", body)
+                      if os.path.exists(root + p.rstrip("/"))}, key=len, reverse=True)
+        for p in own:
+            body = re.sub(r"(?<![A-Za-z0-9._/-])" + re.escape(p), lambda m: final + p, body)
+        if own:
+            with open(full, "w", encoding="utf-8") as f:
+                f.write(head + "\n" + body)
+    return final + full[len(root):]
+
+def icon(name):
+    if name.startswith("/"):
+        return final + name if os.path.isfile(root + name) else name
+    best = None
+    for f in glob.glob(os.path.join(root, "usr/share/icons/hicolor/*/apps/" + glob.escape(name) + ".*")) + \
+             glob.glob(os.path.join(root, "usr/share/pixmaps/" + glob.escape(name) + ".*")):
+        size = re.search(r"/(\d+)x\d+/", f)
+        score = 10**6 if f.endswith(".svg") else int(size.group(1)) if size else 1
+        if best is None or score > best[0]:
+            best = (score, f)
+    return final + best[1][len(root):] if best else name
+
+out, section = [], None
+for line in lines:
+    if line.startswith("["):
+        section = line
+    key = line.split("=", 1)[0].strip()
+    if key in ("TryExec", "DBusActivatable"):
+        continue
+    if key == "Exec":
+        words = line.split("=", 1)[1].split()
+        if not words:
+            sys.exit("empty Exec line in the menu entry")
+        if any(not re.fullmatch(r"[A-Za-z0-9%_=.,:/+-]+", a) for a in words[1:]):
+            sys.exit("unexpected arguments in the menu entry")
+        line = "Exec=" + " ".join(['"' + resolve(words[0].strip('"')) + '"'] + words[1:])
+    elif key == "Icon" and section == "[Desktop Entry]":
+        line = "Icon=" + icon(line.split("=", 1)[1].strip())
+    out.append(line)
+print("\n".join(out))
+PY
+}
+
+for _app in proton-pass proton-mail proton-authenticator; do
+    eval "latest_${_app}() { latest_proton ${_app}; }
+          place_${_app}() { place_rpm \"\$1\" \"\$2\" ${_app}; }
+          desktop_${_app}() { cat \"\$1/.avola-menu.desktop\"; }"
+done
+unset _app
+
+# --- Sublime Text: Sublime HQ's own Linux tarball, signature checked (Markus 2026-12-20) ----------
+# The build fetched Sublime HQ's public key once and checked its fingerprint (60-system.sh); the
+# tarball's .asc must be a good signature by that key – otherwise nothing is installed. (Their rpm
+# isn't used: it is signed with an old SHA-1 key that current rpm refuses.) Paid software with a
+# free evaluation – nothing of it is in the image.
+SUBLIME_KEY=/usr/share/avola/keys/sublimehq-pub.gpg
+SUBLIME_FPR=1EDDE2CDFC025D17F6DA9EC0ADAE6AD28A8F901A
+
+latest_sublime-text() {
+    local json ver
+    json=$(curl -fsSL --max-time 30 https://www.sublimetext.com/updates/4/stable_update_check) \
+        || die "Sublime HQ's update server could not be reached"
+    ver=$(python3 -I -c 'import json,sys; v=json.load(sys.stdin)["latest_version"]; assert isinstance(v,int) and 4000<v<100000; print(v)' <<< "${json}") \
+        || die "Sublime Text: no usable version from Sublime HQ – nothing installed"
+    echo "${ver} https://download.sublimetext.com/sublime_text_build_${ver}_x64.tar.xz"
+}
+
+place_sublime-text() { # <file> <new dir>
+    local file=$1 new=$2 status primary
+    [[ -f ${SUBLIME_KEY} ]] || die "Sublime Text: this image has no Sublime HQ key – nothing installed"
+    curl -fsSL --max-time 60 -o "${file}.asc" "https://download.sublimetext.com/$(basename "${file}").asc" \
+        || die "Sublime Text: its signature could not be downloaded – nothing installed"
+    status=$(gpgv --status-fd 1 --keyring "${SUBLIME_KEY}" "${file}.asc" "${file}" 2>/dev/null) \
+        || die "Sublime Text: the signature does not match – nothing installed"
+    primary=$(awk '$2 == "VALIDSIG" {print $NF}' <<< "${status}")
+    [[ ${primary} == "${SUBLIME_FPR}" ]] || die "Sublime Text: signed by an unknown key – nothing installed"
+    mkdir -p "${new}"
+    tar -xJf "${file}" -C "${new}" --strip-components=1
+    test -x "${new}/sublime_text" || die "Sublime Text: the download has no sublime_text – nothing installed"
+    mkdir -p "${BIN}"
+    ln -sfn "${DIR}/sublime-text/sublime_text" "${BIN}/subl"
+}
+
+desktop_sublime-text() { # <app dir>
+    cat <<EOF
+[Desktop Entry]
+Type=Application
+Name=Sublime Text
+GenericName=Text Editor
+Comment=Sublime HQ's Sublime Text, installed by avola-app
+Exec="$1/sublime_text" %F
+Icon=$1/Icon/256x256/sublime-text.png
+Terminal=false
+Categories=TextEditor;Development;
+MimeType=text/plain;
+StartupWMClass=sublime_text
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec="$1/sublime_text" --launch-or-new-window
+EOF
+}
+
+# --- ChatGPT: OpenAI's Linux rpm (preview), from OpenAI's signed repository (Markus 2026-12-20) ----
+# Checked as a dnf with repo_gpgcheck would: OpenAI's repository key (pinned fingerprint; the rpm
+# carries it in its install script) → good signature on repomd.xml → primary.xml's checksum from
+# repomd → the rpm's checksum from primary.xml. Then the usual rpm checks (everything it needs is in
+# the image, unpacked without root). Any step fails: nothing is installed.
+CHATGPT_REPO=https://persistent.oaistatic.com/codex-app-prod/linux/rpm/x86_64
+CHATGPT_FPR=3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4
+
+latest_chatgpt() {
+    local meta=${DIR}/.chatgpt-meta info
+    rm -rf "${meta}"; mkdir -p "${meta}"
+    curl -fsSL --max-time 60 -o "${meta}/repomd.xml" "${CHATGPT_REPO}/repodata/repomd.xml" \
+        && curl -fsSL --max-time 60 -o "${meta}/repomd.xml.asc" "${CHATGPT_REPO}/repodata/repomd.xml.asc" \
+        || die "ChatGPT: OpenAI's repository could not be reached"
+    info=$(python3 -I - "${meta}" "${CHATGPT_REPO}" <<'PY' 2>&1
+import gzip, re, subprocess, sys, xml.etree.ElementTree as ET
+meta, repo = sys.argv[1], sys.argv[2]
+R = "{http://linux.duke.edu/metadata/repo}"
+C = "{http://linux.duke.edu/metadata/common}"
+root = ET.parse(f"{meta}/repomd.xml").getroot()
+prim = [d for d in root.findall(R + "data") if d.get("type") == "primary"]
+if len(prim) != 1:
+    sys.exit("no primary list in OpenAI's repository")
+href = prim[0].find(R + "location").get("href")
+csum = prim[0].find(R + "checksum")
+if not re.fullmatch(r"[A-Za-z0-9._/-]+\.xml(\.gz|\.zst|\.xz)?", href or "") or csum is None or csum.get("type") != "sha256":
+    sys.exit("unexpected primary list")
+open(f"{meta}/primary.href", "w").write(href + "\n" + csum.text.strip() + "\n")
+if subprocess.run(["curl", "-fsSL", "--max-time", "120", "-o", f"{meta}/primary", f"{repo}/{href}"]).returncode:
+    sys.exit("the package list could not be downloaded")
+raw = open(f"{meta}/primary", "rb").read()
+if href.endswith(".gz"):
+    raw = gzip.decompress(raw)
+elif href.endswith((".zst", ".xz")):
+    tool = ["zstd", "-dc"] if href.endswith(".zst") else ["xz", "-dc"]
+    raw = subprocess.run(tool, input=raw, capture_output=True, check=True).stdout
+best = None
+for p in ET.fromstring(raw).findall(C + "package"):
+    if p.findtext(C + "name") != "chatgpt" or p.findtext(C + "arch") != "x86_64":
+        continue
+    v = p.find(C + "version")
+    key = [int(x) if x.isdigit() else x for x in re.split(r"[.-]", v.get("ver") + "-" + v.get("rel"))]
+    if best is None or key > best[0]:
+        best = (key, v.get("ver") + "-" + v.get("rel"), p.find(C + "location").get("href"), p.find(C + "checksum"))
+if not best:
+    sys.exit("no chatgpt package in OpenAI's repository")
+_, ver, loc, sha = best
+if sha is None or sha.get("type") != "sha256" or not re.fullmatch(r"[0-9a-f]{64}", sha.text.strip()):
+    sys.exit("no SHA-256 for the package")
+if not re.fullmatch(r"[A-Za-z0-9._/+-]+\.rpm", loc) or ".." in loc or not re.fullmatch(r"[0-9A-Za-z.+~_-]+", ver):
+    sys.exit("unexpected package entry")
+print(ver, f"{repo}/{loc}", sha.text.strip())
+PY
+) || die "ChatGPT: ${info##*$'\n'} – nothing installed"
+    echo "${info}"
+}
+
+place_chatgpt() { # <rpm> <new dir> – OpenAI's signatures first, then the usual rpm checks
+    local rpm=$1 new=$2 meta=${DIR}/.chatgpt-meta g key fpr href want
+    g=$(mktemp -d)
+    # OpenAI's key is in the rpm's install script (base64); it counts only with the pinned fingerprint
+    rpm -qp --scripts "${rpm}" 2>/dev/null > "${g}/scripts" || true
+    python3 -I - "${g}/scripts" "${g}" <<'PY' || true
+import base64, re, sys
+text = open(sys.argv[1], errors="replace").read()
+runs, run = [], []
+for line in text.splitlines() + [""]:          # runs of lines that are nothing but base64
+    t = line.strip()
+    if t and re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", t):
+        run.append(t)
+        continue
+    if run:
+        runs.append(run); run = []
+runs += [[b] for b in re.findall(r"[A-Za-z0-9+/]{400,}={0,2}", text)]   # …or one long run in a line
+n = 0
+for run in runs:
+    # a heredoc marker ("KEY", "EOF") next to the block is base64-shaped too: try without it
+    for a in range(min(3, len(run))):
+        for z in range(len(run), max(a, len(run) - 3), -1):
+            blob = "".join(run[a:z])
+            if len(blob) < 400:
+                continue
+            try:
+                data = base64.b64decode(blob, validate=True)
+            except Exception:
+                continue
+            open(f"{sys.argv[2]}/key{n}", "wb").write(data); n += 1
+            break
+        else:
+            continue
+        break
+PY
+    key=""
+    for k in "${g}"/key*; do
+        [[ -f ${k} ]] || continue
+        fpr=$(GNUPGHOME=${g} gpg --batch --show-keys --with-colons "${k}" 2>/dev/null | awk -F: '$1 == "fpr" && !f {print $10; f=1}') || fpr=""
+        if [[ ${fpr} == "${CHATGPT_FPR}" ]]; then key=${k}; break; fi
+    done
+    [[ -n ${key} ]] || { rm -rf "${g}"; die "ChatGPT: OpenAI's key (${CHATGPT_FPR}) is not in the rpm – nothing installed"; }
+    GNUPGHOME=${g} gpg --batch --quiet --no-default-keyring --keyring "${g}/openai.gpg" --import "${key}" 2>/dev/null \
+        || { rm -rf "${g}"; die "ChatGPT: OpenAI's key could not be read – nothing installed"; }
+    gpgv --keyring "${g}/openai.gpg" "${meta}/repomd.xml.asc" "${meta}/repomd.xml" 2>/dev/null \
+        || { rm -rf "${g}"; die "ChatGPT: OpenAI's repository signature does not match – nothing installed"; }
+    rm -rf "${g}"
+    # repomd.xml (signed) → primary list → this rpm's SHA-256 (install_app already checked the rpm
+    # against the value from the primary list; here the primary list itself is proved)
+    { read -r href; read -r want; } < "${meta}/primary.href"
+    echo "${want}  ${meta}/primary" | sha256sum -c --quiet - \
+        || die "ChatGPT: the package list doesn't match OpenAI's signed index – nothing installed"
+    rm -rf "${meta}"
+    place_rpm "${rpm}" "${new}" chatgpt
+}
+
+desktop_chatgpt() { cat "$1/.avola-menu.desktop"; }
+
+# --- Actions --------------------------------------------------------------------
+
+install_app() { # <app> <force: 0|1>
+    local app=$1 force=$2 name info ver url sha tmp file
+    name=$(title "${app}")
+    info=$("latest_${app}")
+    read -r ver url sha <<< "${info}"
+    if [[ ${force} == 0 && $(installed_version "${app}") == "${ver}" ]]; then
+        echo "${name} ${ver} is up to date"
+        return 0
+    fi
+    notify "${name}" "Downloading ${ver} …"
+    mkdir -p "${DIR}" "${DESK}"
+    tmp=$(mktemp -d "${DIR}/.download-XXXXXX")
+    CLEANUP=${tmp}                       # also removed when a check stops the install (die → exit)
+    trap 'rm -rf "${tmp}"' RETURN
+    file=${tmp}/$(basename "${url%%\?*}")
+    curl -fL --retry 3 --max-time 1800 -o "${file}" "${url}" || die "${name}: download failed"
+    case ${sha:-} in
+        "")       ;;
+        sha512:*) echo "${sha#sha512:}  ${file}" | sha512sum -c --quiet - \
+                      || die "${name}: the download's SHA-512 does not match – nothing installed" ;;
+        *)        echo "${sha}  ${file}" | sha256sum -c --quiet - || die "${name}: checksum does not match" ;;
+    esac
+    "place_${app}" "${file}" "${tmp}/new"
+    # Swap in the new version; a running copy keeps its open files
+    rm -rf "${DIR}/${app}.old"
+    [[ -d ${DIR}/${app} ]] && mv "${DIR}/${app}" "${DIR}/${app}.old"
+    mv "${tmp}/new" "${DIR}/${app}"
+    rm -rf "${DIR}/${app}.old"
+    "desktop_${app}" "${DIR}/${app}" > "${DESK}/avola-${app}.desktop"
+    echo "${ver}" > "${DIR}/${app}.version"
+    if [[ ${app} == claude-desktop ]] && command -v xdg-mime >/dev/null; then
+        xdg-mime default avola-claude-desktop.desktop x-scheme-handler/claude || true
+    fi
+    refresh_menu
+    # VS Code gets the current Avola colours (a generated colour theme)
+    if [[ ${app} == vscode ]] && command -v avola-theme >/dev/null; then
+        avola-theme apps >/dev/null 2>&1 || true
+    fi
+    QUIET=0 notify "${name}" "Version ${ver} is installed."
+}
+
+remove_app() {
+    local app=$1
+    title "${app}" >/dev/null
+    rm -rf "${DIR:?}/${app}" "${DIR}/${app}.version" "${DESK}/avola-${app}.desktop" \
+        "${DESK}/gladsheim-${app}.desktop"
+    if [[ ${app} == vscode && -L ${BIN}/code && $(readlink "${BIN}/code") == "${DIR}/vscode/"* ]]; then
+        rm -f "${BIN}/code"
+    fi
+    if [[ ${app} == sublime-text && -L ${BIN}/subl && $(readlink "${BIN}/subl") == "${DIR}/sublime-text/"* ]]; then
+        rm -f "${BIN}/subl"
+    fi
+    refresh_menu
+    echo "$(title "${app}") removed"
+}
+
+
+migrate_entries() { # Avola rename (2026-12-19): the user's menu entries of installed apps were
+    # gladsheim-<app>.desktop. Write them under the new name; the old file stays, hidden, so a dock
+    # pin to it still starts the app. The image has the same hidden stand-ins for its entries.
+    # The hidden stand-in must not claim the app's windows (Markus 2026-12-22: Claude Desktop showed
+    # twice in the dock – KDE matched the window to gladsheim-claude-desktop.desktop through its
+    # StartupWMClass, not to the pinned avola-claude-desktop.desktop): no StartupWMClass, no MimeType.
+    local app old new
+    for app in "${ALL[@]}"; do
+        old=${DESK}/gladsheim-${app}.desktop new=${DESK}/avola-${app}.desktop
+        [[ -f ${old} ]] || continue
+        if grep -qx 'NoDisplay=true' "${old}"; then
+            grep -qE '^(StartupWMClass|MimeType)=' "${old}" && sed -i -E '/^(StartupWMClass|MimeType)=/d' "${old}"
+            continue
+        fi
+        if [[ ! -f ${new} ]]; then
+            sed -e 's/gladsheim-app/avola-app/g' "${old}" > "${new}"
+        fi
+        sed -i -e 's/gladsheim-app/avola-app/g' "${old}"
+        grep -q '^NoDisplay=' "${old}" || sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "${old}"
+        sed -i -E '/^(StartupWMClass|MimeType)=/d' "${old}"
+        if [[ ${app} == claude-desktop ]] && command -v xdg-mime >/dev/null; then
+            xdg-mime default avola-claude-desktop.desktop x-scheme-handler/claude || true
+        fi
+        echo "${app}: menu entry is now avola-${app}.desktop"
+    done
+}
+
+launch() { # <app>
+    local exec
+    exec=$(sed -n 's/^Exec=//p' "${DESK}/avola-$1.desktop" | head -n1 | sed 's/ %[a-zA-Z]//g')
+    eval "setsid -f ${exec} >/dev/null 2>&1"
+}
+
+cmd=${1:-}; shift || true
+migrate_entries >/dev/null 2>&1 || true
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/avola-app.lock"
+case ${cmd} in
+    install)
+        app=${1:?usage: avola-app install <app> [--launch]}
+        title "${app}" >/dev/null
+        flock -w 600 9 || die "another avola-app is still running"
+        install_app "${app}" 1
+        if [[ ${2:-} == --launch ]]; then launch "${app}"; fi
+        ;;
+    remove)
+        flock -w 600 9 || die "another avola-app is still running"
+        remove_app "${1:?usage: avola-app remove <app>}"
+        ;;
+    update)
+        flock -n 9 || exit 0
+        [[ ${1:-all} == all ]] && apps=("${ALL[@]}") || apps=("$1")
+        [[ -t 1 ]] || QUIET=1          # from the timer: no "downloading" pop-ups
+        for app in "${apps[@]}"; do
+            [[ $(installed_version "${app}") == - ]] && continue
+            ( install_app "${app}" 0 ) || echo "${app}: update failed"   # a refused one doesn't stop the rest
+        done
+        # Homebrew (avola-brew), if it was set up – same daily timer
+        if [[ ${1:-all} == all ]] && command -v avola-brew >/dev/null; then
+            avola-brew update || echo "brew: update failed"
+        fi
+        ;;
+    list)
+        for app in "${ALL[@]}"; do printf '%s\t%s\n' "${app}" "$(installed_version "${app}")"; done
+        ;;
+    migrate)
+        migrate_entries
+        ;;
+    *)
+        sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d'; exit 1
+        ;;
+esac

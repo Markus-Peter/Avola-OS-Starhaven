@@ -22,8 +22,16 @@ hl.config({
     },
 })
 
+-- Qt programs take their colours from the Avola settings through qt6ct.
+hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
+
+-- Programs start in a unit of their own, named after their menu entry: PLUG needs that.
+local function app(name, command)
+    return hl.dsp.exec_cmd("bash /usr/share/avola/shell/run-app.sh " .. name .. " " .. command)
+end
+
 -- Super+Return opens the terminal, Super+W closes the window.
-hl.bind("SUPER + RETURN", hl.dsp.exec_cmd("kitty"))
+hl.bind("SUPER + RETURN", app("kitty", "kitty"))
 hl.bind("SUPER + W", hl.dsp.window.close())
 
 -- Windows, as in Omarchy.
@@ -45,7 +53,10 @@ hl.bind("SUPER + M", hl.dsp.window.move({ workspace = "special:minimized", follo
 hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
 -- Super+E opens the files.
-hl.bind("SUPER + E", hl.dsp.exec_cmd("nautilus --new-window"))
+hl.bind("SUPER + E", app("org.gnome.Nautilus", "nautilus --new-window"))
+
+-- Super+A: speak, press again, and the text is typed where the cursor is.
+hl.bind("SUPER + A", hl.dsp.exec_cmd("avola-dictate"))
 
 -- Screenshots: Print takes an area, Shift+Print the whole screen.
 hl.bind("Print", hl.dsp.exec_cmd("avola-screenshot"))
@@ -55,7 +66,10 @@ hl.bind("SHIFT + Print", hl.dsp.exec_cmd("avola-screenshot all"))
 local shell = "/usr/share/avola/shell"
 hl.on("hyprland.start", function()
     -- Services started on demand, such as the portal, need to know the session.
-    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME")
+    hl.exec_cmd("avola-autostart")
+    -- Dictation and file search. Dictation waits for the first Super+A if it has no speech model yet.
+    hl.exec_cmd("sleep 2; systemctl --user start voxtype.service; systemctl --user start localsearch-3.service")
     hl.exec_cmd("quickshell -p " .. shell)
 end)
 hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("quickshell ipc -p " .. shell .. " call launcher toggle"))
