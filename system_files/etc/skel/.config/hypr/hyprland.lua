@@ -54,6 +54,8 @@ hl.bind("SHIFT + Print", hl.dsp.exec_cmd("avola-screenshot all"))
 -- The Avola shell: top bar, dock, app search, lock and settings.
 local shell = "/usr/share/avola/shell"
 hl.on("hyprland.start", function()
+    -- Services started on demand, such as the portal, need to know the session.
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
     hl.exec_cmd("quickshell -p " .. shell)
 end)
 hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("quickshell ipc -p " .. shell .. " call launcher toggle"))
@@ -96,4 +98,13 @@ hl.window_rule({
     size = "monitor_w*0.5 monitor_h*0.6",
     move = "monitor_w*0.5-8 56",
     workspace = "special:avola-term",
+})
+
+-- The Avola settings as a window: floating at first, Super+T tiles it.
+hl.window_rule({
+    name = "avola-settings",
+    match = { title = "^Avola settings$" },
+    float = true,
+    size = "740 640",
+    center = true,
 })

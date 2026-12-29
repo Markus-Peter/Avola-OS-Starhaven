@@ -95,7 +95,7 @@ desk clients | grep -qi 'swappy' || problem "the screenshot editor does not open
 echo "BOOTCHECK SCREEN shot"
 sleep 20
 # Every pop-up opens.
-for name in settings sound network bluetooth battery calendar clipboard power keys; do
+for name in settings sound network bluetooth battery calendar clipboard power keys caffeine; do
     shell panel toggle "$name"
     sleep 3
     desk layers | grep -q 'avola-popup' || problem "the $name pop-up does not open"
@@ -106,6 +106,70 @@ for name in settings sound network bluetooth battery calendar clipboard power ke
     shell panel toggle "$name"
     sleep 1
 done
+# Programs can ask whether the desktop is dark: 1 means dark.
+dark=$(session gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+    --method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance color-scheme 2>&1)
+echo "colour scheme: $dark"
+[[ $dark == *"uint32 1"* ]] || problem "programs are not told that the desktop is dark"
+# Every tab of the settings, and the settings as a window.
+for tab in bars glow power layout; do
+    shell settings tab "$tab"
+    shell panel toggle settings
+    sleep 3
+    echo "BOOTCHECK SCREEN tab-$tab"
+    sleep 15
+    shell panel toggle settings
+    sleep 1
+done
+shell settings window
+sleep 4
+desk clients | grep -q 'Avola settings' || problem "the settings window does not open"
+shell settings window
+sleep 2
+# Applets move into the side panels and the dock.
+shell settings place meters p1
+shell settings place clock p3
+shell settings place weather dock
+shell settings set haloTogether false
+shell settings set windowHalo true
+shell settings set tiling true
+sleep 5
+layers=$(desk layers)
+grep -q 'avola-side-left' <<<"$layers" || problem "there is no left side panel"
+grep -q 'avola-side-right' <<<"$layers" || problem "there is no right side panel"
+echo "BOOTCHECK SCREEN panels"
+sleep 20
+# Tiling off: every window floats, and new ones too.
+shell settings set tiling false
+sleep 3
+session kitty >/dev/null 2>&1 &
+sleep 8
+tiled=$(desk clients -j | grep -c '"floating": false')
+[[ $tiled == 0 ]] || problem "with tiling off $tiled windows are still tiled"
+echo "BOOTCHECK SCREEN floating"
+sleep 20
+shell settings set tiling true
+sleep 3
+desk clients -j | grep -q '"floating": false' || problem "tiling does not come back"
+# The screensaver at home.
+shell settings saver true
+sleep 4
+desk layers | grep -q 'avola-saver' || problem "the screensaver does not show"
+echo "BOOTCHECK SCREEN saver"
+sleep 20
+shell settings saver false
+sleep 2
+# A second screen gets its own bar.
+shell settings set screens '"all"'
+desk output create headless
+sleep 8
+bars=$(desk layers | grep -c 'avola-topbar')
+[[ $bars == 2 ]] || problem "a second screen has no top bar ($bars found)"
+extra=$(desk monitors -j | grep -o 'HEADLESS-[0-9]*' | head -n 1)
+desk output remove "$extra"
+sleep 5
+pgrep -x quickshell >/dev/null || problem "the shell stops when a screen is removed"
+shell settings set screens '"main"'
 # Caffeine, with the speakers switch.
 session avola-speakers-awake on
 session avola-caffeine on
