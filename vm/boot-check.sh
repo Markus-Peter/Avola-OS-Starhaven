@@ -44,9 +44,51 @@ grep -q 'avola-topbar' <<<"$layers" || problem "there is no top bar"
 errors=$(desk configerrors)
 echo "--- Hyprland config errors: $errors"
 [[ -z ${errors//[[:space:]]/} ]] || problem "Hyprland reports config errors"
+for layer in avola-dock avola-wallpaper; do
+    grep -q "$layer" <<<"$layers" || problem "there is no $layer"
+done
+session() {
+    runuser -u test -- env XDG_RUNTIME_DIR="/run/user/$uid" HYPRLAND_INSTANCE_SIGNATURE="$instance" \
+        WAYLAND_DISPLAY=wayland-1 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
+}
+shell() {
+    session quickshell ipc -p /usr/share/avola/shell call "$@"
+}
+session gdbus call --session --dest org.freedesktop.Notifications \
+    --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify \
+    "Boot check" 0 "" "A test message" "Notifications work." "[]" "{}" 20000 >/dev/null \
+    || problem "a notification could not be sent"
+sleep 3
+desk layers | grep -q 'avola-notifications' || problem "the notification is not shown"
 # The host takes a picture of the screen now.
-echo "BOOTCHECK SCREEN"
+echo "BOOTCHECK SCREEN desktop"
 sleep 20
+# The launcher, then the lock screen and unlocking it with the password.
+shell launcher toggle
+sleep 3
+echo "BOOTCHECK SCREEN launcher"
+sleep 20
+shell launcher toggle
+shell lock lock
+sleep 5
+[[ $(shell lock locked) == true ]] || problem "the screen did not lock"
+echo "BOOTCHECK SCREEN lock"
+sleep 20
+echo "BOOTCHECK TYPE"
+sleep 30
+[[ $(shell lock locked) == false ]] || problem "the password did not unlock the screen"
+# The float button and Super+T use this.
+session kitty >/dev/null 2>&1 &
+sleep 8
+answer=$(desk dispatch "hl.dsp.window.float({ action = 'toggle' })")
+[[ $answer == ok ]] || problem "floating a window fails: $answer"
+sleep 2
+echo "BOOTCHECK SCREEN window"
+sleep 20
+echo "--- shell log after the tests"
+late=$(find "/run/user/$uid/quickshell" -name '*.log' -type f -exec cat {} + 2>/dev/null)
+echo "$late" | tail -n 40
+grep -qE 'ERROR|TypeError|ReferenceError' <<<"$late" && problem "the shell reports errors after the tests"
 cat /etc/os-release
 
 if [[ $ok == 1 ]]; then

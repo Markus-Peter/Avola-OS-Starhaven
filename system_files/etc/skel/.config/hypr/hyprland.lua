@@ -26,12 +26,33 @@ hl.config({
 hl.bind("SUPER + RETURN", hl.dsp.exec_cmd("kitty"))
 hl.bind("SUPER + W", hl.dsp.window.close())
 
--- The Avola shell: top bar, app search and settings.
+-- Windows, as in Omarchy.
+hl.bind("SUPER + Q", hl.dsp.window.close())
+hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+hl.bind("SUPER + T", hl.dsp.window.float({ action = "toggle" }))
+hl.bind("SUPER + J", hl.dsp.layout("togglesplit"))
+for key, side in pairs({ left = "l", right = "r", up = "u", down = "d" }) do
+    hl.bind("SUPER + " .. key, hl.dsp.focus({ direction = side }))
+    hl.bind("SUPER + SHIFT + " .. key, hl.dsp.window.swap({ direction = side }))
+end
+hl.bind("SUPER + TAB", hl.dsp.focus({ workspace = "e+1" }))
+hl.bind("ALT + TAB", hl.dsp.window.cycle_next())
+hl.bind("SUPER + S", hl.dsp.workspace.toggle_special("scratch"))
+hl.bind("SUPER + ALT + S", hl.dsp.window.move({ workspace = "special:scratch" }))
+-- Super and the mouse move and resize floating windows.
+hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
+hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
+-- Super+E opens the files.
+hl.bind("SUPER + E", hl.dsp.exec_cmd("nautilus --new-window"))
+
+-- The Avola shell: top bar, dock, app search, lock and settings.
 local shell = "/usr/share/avola/shell"
 hl.on("hyprland.start", function()
     hl.exec_cmd("quickshell -p " .. shell)
 end)
 hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("quickshell ipc -p " .. shell .. " call launcher toggle"))
+
+hl.bind("SUPER + CTRL + L", hl.dsp.exec_cmd("quickshell ipc -p " .. shell .. " call lock lock"))
 
 -- Workspaces, as in Omarchy.
 for i = 1, 4 do
