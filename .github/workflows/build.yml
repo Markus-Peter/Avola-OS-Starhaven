@@ -116,7 +116,7 @@ jobs:
           monitor() { echo "$1" | sudo socat - "unix-connect:$PWD/monitor.sock" >/dev/null; }
           done_marks=""
           while kill -0 "$qemu" 2>/dev/null; do
-            for name in desktop launcher lock window shot settings keys network; do
+            for name in desktop launcher lock window shot settings keys network tab-bars tab-glow tab-power tab-layout panels floating tiled saver; do
               [[ $done_marks == *" $name"* ]] && continue
               if sudo grep -q "BOOTCHECK SCREEN $name" serial.log 2>/dev/null; then
                 sleep 5

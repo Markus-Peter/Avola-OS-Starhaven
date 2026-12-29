@@ -47,6 +47,11 @@ packages=(
     NetworkManager-wifi
     tuned-ppd
     brightnessctl
+    # Programs learn here that the desktop is dark (Firefox, Files).
+    xdg-desktop-portal
+    xdg-desktop-portal-gtk
+    gsettings-desktop-schemas
+    dconf
 )
 # No kernel packages: the image keeps the kernel of the base.
 dnf -y install --setopt=install_weak_deps=False --exclude='kernel*' "${packages[@]}"
@@ -62,6 +67,7 @@ curl -fsSL --retry 3 "https://github.com/Markus-Peter/Avola-OS-Starhaven-Shell/a
 cp -r /tmp/shell/shell /usr/share/avola/shell
 rm -rf /tmp/shell
 
+dconf update
 systemctl enable sddm.service
 systemctl enable bluetooth.service
 # Vienna time. An installer can offer a choice later.

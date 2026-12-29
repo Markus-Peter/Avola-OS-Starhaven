@@ -1,0 +1,4 @@
+# Supernova is dark. A user's own choice goes before this.
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+gtk-theme='Adwaita-dark'
