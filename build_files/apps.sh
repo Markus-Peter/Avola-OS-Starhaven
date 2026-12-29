@@ -1,6 +1,9 @@
 #!/usr/bin/bash
 # Builds SLIDE, PTLA-portal and PLUG in a stage that is thrown away; /out is copied.
 set -euxo pipefail
+# /root is a dangling link here; cargo needs a home.
+export HOME=/tmp/home CARGO_HOME=/tmp/home/cargo
+mkdir -p "$CARGO_HOME"
 dnf -y install --setopt=install_weak_deps=False git cmake gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel \
     cargo sqlite-devel dbus-devel pkgconf-pkg-config
 src=/tmp/apps
