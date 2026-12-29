@@ -34,6 +34,8 @@ dnf clean all
 rm -rf /var/lib/dnf /var/log/dnf5.log*
 
 systemctl enable sddm.service
+# Vienna time. An installer can offer a choice later.
+ln -sfn ../usr/share/zoneinfo/Europe/Vienna /etc/localtime
 systemctl set-default graphical.target
 
 # The name. ID and VERSION_ID stay Fedora's: dnf and bootc rely on them.
@@ -82,6 +84,8 @@ find /usr/lib64/weston -name kiosk-shell.so > /tmp/kiosk
 
 locale -a > /tmp/locales
 grep -ix 'en_US.utf8' /tmp/locales >/dev/null || fail "locale en_US.UTF-8 is missing"
+grep -ix 'de_AT.utf8' /tmp/locales >/dev/null || fail "locale de_AT.UTF-8 is missing"
+[[ $(readlink -e /etc/localtime) == /usr/share/zoneinfo/Europe/Vienna ]] || fail "time zone is not Vienna"
 
 grep -x 'NAME="Avola Starhaven"' /etc/os-release >/dev/null || fail "os-release has the wrong name"
 grep -x 'ID=fedora' /etc/os-release >/dev/null || fail "os-release must keep ID=fedora"
