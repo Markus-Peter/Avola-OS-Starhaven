@@ -97,11 +97,11 @@ jobs:
       - name: Start the disk and check the boot
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 ovmf
+          sudo apt-get install -y qemu-system-x86 ovmf socat
           cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
           # -snapshot: nothing is written back to the disk file.
           status=0
-          sudo timeout 900 qemu-system-x86_64 \
+          sudo timeout 1200 qemu-system-x86_64 \
             -machine q35 -accel kvm -cpu host -smp 4 -m 6144 \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
             -drive if=pflash,format=raw,file=vars.fd \
@@ -110,7 +110,18 @@ jobs:
             -device virtio-vga -display none \
             -nic user,model=virtio-net-pci \
             -smbios type=11,value=io.systemd.credential:avola.bootcheck=1 \
-            -serial file:serial.log -monitor none || status=$?
+            -serial file:serial.log -monitor unix:monitor.sock,server,nowait &
+          qemu=$!
+          # Take a picture when the guest says the desktop is up.
+          while kill -0 "$qemu" 2>/dev/null; do
+            if sudo grep -q 'BOOTCHECK SCREEN' serial.log 2>/dev/null; then
+              sleep 5
+              echo "screendump $PWD/screen.png -f png" | sudo socat - "unix-connect:$PWD/monitor.sock"
+              break
+            fi
+            sleep 5
+          done
+          wait "$qemu" || status=$?
           sudo cat serial.log | tr -d '\r' > boot.log
           sed -n '/BOOTCHECK start/,$p' boot.log
           if ! grep -q 'BOOTCHECK RESULT OK' boot.log; then
@@ -118,4 +129,13 @@ jobs:
             tail -n 100 boot.log >&2
             exit 1
           fi
-          echo "Boot check: started, login screen running, no failed units." >> "$GITHUB_STEP_SUMMARY"
+          echo "Boot check: started, login screen and desktop with top bar, no failed units." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the picture of the desktop
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-screenshot
+          path: screen.png
+          if-no-files-found: ignore
+          retention-days: 14
