@@ -1,0 +1,27 @@
+#!/usr/bin/bash
+# Runs in a throwaway build stage. Everything under /out goes into the image.
+set -euo pipefail
+
+dnf -y install --setopt=install_weak_deps=False qt6-qtshadertools ImageMagick
+
+fetch() {   # <repository> <commit> <folder>
+    mkdir -p "$3"
+    curl -fsSL --retry 3 "https://github.com/Markus-Peter/$1/archive/$2.tar.gz" | tar -xz -C "$3" --strip-components=1
+}
+fetch Avola-OS-Starhaven-Shell "${SHELL_COMMIT}" /tmp/shell
+fetch Avola-Starhaven-Themes "${THEMES_COMMIT}" /tmp/themes
+
+# The shell, without its repository files.
+mkdir -p /out/usr/share/avola/themes /out/usr/share/sounds /out/usr/share/sddm/themes/avola-supernova
+cp -r /tmp/shell/shell /out/usr/share/avola/shell
+/usr/lib64/qt6/bin/qsb --qt6 -o /out/usr/share/avola/shell/accent.frag.qsb /out/usr/share/avola/shell/accent.frag
+
+cp -r /tmp/themes/supernova /out/usr/share/avola/themes/supernova
+cp -r /out/usr/share/avola/themes/supernova/sounds/supernova-pulse /out/usr/share/sounds/supernova-pulse
+rm -r /out/usr/share/avola/themes/supernova/sounds
+
+# The login screen's picture: Shockwave in Supernova's red.
+paper=/tmp/themes/supernova/wallpapers/supernova-shockwave/contents
+magick "$paper/accent/dark/3840x2160.jpg" -colorspace sRGB +level-colors 'black,#E5383B' /tmp/accent.png
+magick "$paper/images_dark/3840x2160.jpg" /tmp/accent.png -compose plus -composite -quality 88 \
+    /out/usr/share/sddm/themes/avola-supernova/background.jpg

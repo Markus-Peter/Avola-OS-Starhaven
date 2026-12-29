@@ -52,6 +52,8 @@ packages=(
     xdg-desktop-portal-gtk
     gsettings-desktop-schemas
     dconf
+    # A phone on a cable shows up in Files.
+    gvfs-mtp
 )
 # No kernel packages: the image keeps the kernel of the base.
 dnf -y install --setopt=install_weak_deps=False --exclude='kernel*' "${packages[@]}"
@@ -59,13 +61,6 @@ dnf -y install --setopt=install_weak_deps=False --exclude='kernel*' "${packages[
 rm /etc/yum.repos.d/avola-set.repo
 dnf clean all
 rm -rf /var/lib/dnf /var/log/dnf5.log*
-
-# The shell, without its repository files.
-mkdir -p /usr/share/avola /tmp/shell
-curl -fsSL --retry 3 "https://github.com/Markus-Peter/Avola-OS-Starhaven-Shell/archive/${SHELL_COMMIT}.tar.gz" \
-    | tar -xz -C /tmp/shell --strip-components=1
-cp -r /tmp/shell/shell /usr/share/avola/shell
-rm -rf /tmp/shell
 
 dconf update
 systemctl enable sddm.service
@@ -107,6 +102,10 @@ for file in \
     /usr/share/wayland-sessions/hyprland.desktop \
     /usr/share/X11/xkb/symbols/de \
     /usr/bin/quickshell /usr/bin/nmcli /usr/bin/pgrep /usr/share/avola/shell/shell.qml \
+    /usr/share/avola/shell/accent.frag.qsb /usr/share/avola/themes/supernova/theme.json \
+    /usr/share/avola/themes/supernova/pointer/pointers.bin \
+    /usr/share/sounds/supernova-pulse/stereo/desktop-login.oga \
+    /usr/share/sddm/themes/avola-supernova/background.jpg /usr/bin/python3 /usr/bin/gsettings /usr/bin/pkexec \
     /usr/share/avola/shell/LockScreen.qml /usr/bin/nautilus /usr/bin/grim /usr/bin/slurp /usr/bin/swappy /usr/bin/wl-copy \
     /usr/bin/avola-screenshot /etc/skel/.config/swappy/config /usr/bin/avola-caffeine /usr/bin/avola-speakers-awake \
     /usr/bin/cliphist /usr/bin/pw-play /usr/bin/pw-dump /usr/bin/gdbus /usr/bin/firefox /usr/bin/brightnessctl /etc/pam.d/login \

@@ -1,0 +1,10 @@
+[SddmGreeterTheme]
+Name=Avola Supernova
+Description=Login screen of Avola Starhaven
+Type=sddm-theme
+Version=1
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=avola-supernova
+Theme-API=2.0
+QtVersion=6
