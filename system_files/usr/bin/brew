@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+# Avola OS: `brew` is Homebrew's own brew once Homebrew is set up. Since the PTLA-portal build
+# (Markus 2026-12-20) typing `brew` no longer sets Homebrew up by itself – PTLA-portal offers it
+# (or `avola-brew setup` in a terminal).
+REAL=/home/linuxbrew/.linuxbrew/bin/brew
+if [[ ! -x ${REAL} ]]; then
+    echo "Homebrew is not set up yet. Add it in PTLA-portal (app menu → PTLA-portal), or run: avola-brew setup" >&2
+    exit 1
+fi
+exec "${REAL}" "$@"

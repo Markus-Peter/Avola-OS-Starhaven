@@ -1,0 +1,11 @@
+[Unit]
+Description=Avola OS: admin users into the groups dx apps need (libvirt)
+After=systemd-sysusers.service
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/avola-groups
+
+[Install]
+WantedBy=multi-user.target

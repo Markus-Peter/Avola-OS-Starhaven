@@ -1,0 +1,13 @@
+# SLIDE's settings. Your own go to /etc/bootc-image-switcher/config.toml
+registry = "ghcr.io/markus-peter"
+base     = "fedora"
+channels = ["dev", "testing", "stable"]
+reboot_command = ["systemctl", "reboot"]
+
+[images]
+"avola-os-starhaven-tuxedo" = "Avola Starhaven"
+
+[look]
+roundness_file    = "~/.local/state/avola/bar-buttons"
+roundness_key     = "radius"
+roundness_default = 100

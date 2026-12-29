@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+# Starts what you or your programs put into ~/.config/autostart (Dropbox does
+# that). Hyprland does not read this folder itself.
+shopt -s nullglob
+for entry in "${XDG_CONFIG_HOME:-$HOME/.config}"/autostart/*.desktop; do
+    grep -qiE '^(Hidden=true|X-GNOME-Autostart-enabled=false)' "$entry" && continue
+    grep -qE '^OnlyShowIn=' "$entry" && ! grep -qE '^OnlyShowIn=.*Hyprland' "$entry" && continue
+    bash /usr/share/avola/shell/run-app.sh "$(basename "$entry" .desktop)" gio launch "$entry" &
+done
+wait

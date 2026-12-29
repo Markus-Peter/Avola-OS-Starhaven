@@ -1,0 +1,8 @@
+it.mijorus.gearlever
+io.github.kolunmi.Bazaar
+io.missioncenter.MissionCenter
+org.gnome.baobab
+org.gnome.TextEditor
+org.gnome.Loupe
+org.gnome.Papers
+io.github.mpobaschnig.Vaults
