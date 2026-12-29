@@ -10,7 +10,7 @@ FROM quay.io/fedora-ostree-desktops/base-atomic:45
 
 ARG IMAGE_VERSION=45.local
 # The desktop shell from Avola-OS-Starhaven-Shell, at one fixed commit.
-ARG SHELL_COMMIT=74152a0e68e055db7cab8909ffa9b14b4fd40a31
+ARG SHELL_COMMIT=f43844d67c6e8a89cc767f22d539a9eb849d95a6
 
 COPY system_files/ /
 

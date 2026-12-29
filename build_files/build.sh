@@ -32,6 +32,8 @@ packages=(
     wireplumber
     upower
     adwaita-icon-theme
+    # The file manager, Super+E.
+    nautilus
 )
 # No kernel packages: the image keeps the kernel of the base.
 dnf -y install --setopt=install_weak_deps=False --exclude='kernel*' "${packages[@]}"
@@ -85,6 +87,7 @@ for file in \
     /usr/share/wayland-sessions/hyprland.desktop \
     /usr/share/X11/xkb/symbols/de \
     /usr/bin/quickshell /usr/bin/nmcli /usr/bin/pgrep /usr/share/avola/shell/shell.qml \
+    /usr/share/avola/shell/LockScreen.qml /usr/bin/nautilus /etc/pam.d/login \
     /etc/skel/.config/hypr/hyprland.lua /etc/xdg/kitty/kitty.conf \
     /etc/sddm/avola-weston.ini /etc/sddm.conf.d/50-avola.conf \
     /etc/vconsole.conf /etc/X11/xorg.conf.d/00-keyboard.conf /etc/locale.conf; do

@@ -101,7 +101,7 @@ jobs:
           cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
           # -snapshot: nothing is written back to the disk file.
           status=0
-          sudo timeout 1200 qemu-system-x86_64 \
+          sudo timeout 1500 qemu-system-x86_64 \
             -machine q35 -accel kvm -cpu host -smp 4 -m 6144 \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
             -drive if=pflash,format=raw,file=vars.fd \
@@ -112,14 +112,24 @@ jobs:
             -smbios type=11,value=io.systemd.credential:avola.bootcheck=1 \
             -serial file:serial.log -monitor unix:monitor.sock,server,nowait &
           qemu=$!
-          # Take a picture when the guest says the desktop is up.
+          # The guest says when to take a picture and when to type the password.
+          monitor() { echo "$1" | sudo socat - "unix-connect:$PWD/monitor.sock" >/dev/null; }
+          done_marks=""
           while kill -0 "$qemu" 2>/dev/null; do
-            if sudo grep -q 'BOOTCHECK SCREEN' serial.log 2>/dev/null; then
-              sleep 5
-              echo "screendump $PWD/screen.png -f png" | sudo socat - "unix-connect:$PWD/monitor.sock"
-              break
+            for name in desktop launcher lock window; do
+              [[ $done_marks == *" $name"* ]] && continue
+              if sudo grep -q "BOOTCHECK SCREEN $name" serial.log 2>/dev/null; then
+                sleep 5
+                monitor "screendump $PWD/screen-$name.png -f png"
+                done_marks+=" $name"
+              fi
+            done
+            if [[ $done_marks != *" typed"* ]] && sudo grep -q 'BOOTCHECK TYPE' serial.log 2>/dev/null; then
+              sleep 3
+              for key in t e s t ret; do monitor "sendkey $key"; sleep 0.3; done
+              done_marks+=" typed"
             fi
-            sleep 5
+            sleep 3
           done
           wait "$qemu" || status=$?
           sudo cat serial.log | tr -d '\r' > boot.log
@@ -129,13 +139,13 @@ jobs:
             tail -n 100 boot.log >&2
             exit 1
           fi
-          echo "Boot check: started, login screen and desktop with top bar, no failed units." >> "$GITHUB_STEP_SUMMARY"
+          echo "Boot check: started, login screen, desktop, notification, lock and unlock, no failed units." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Keep the picture of the desktop
+      - name: Keep the pictures of the desktop
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-screenshot
-          path: screen.png
+          path: screen-*.png
           if-no-files-found: ignore
           retention-days: 14
