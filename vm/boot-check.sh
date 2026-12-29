@@ -23,6 +23,9 @@ systemctl is-active --quiet display-manager.service || problem "the login manage
 pgrep -x sddm-greeter-qt >/dev/null || problem "the login screen is not running"
 pgrep -x weston >/dev/null || problem "weston is not running"
 id test >/dev/null || problem "the test user is missing"
+# A picture of the login screen.
+echo "BOOTCHECK SCREEN login"
+sleep 20
 # Log the test user into Hyprland and see whether the shell comes up.
 printf '[Autologin]\nUser=test\nSession=hyprland.desktop\n' > /etc/sddm.conf.d/99-bootcheck.conf
 systemctl restart display-manager.service
@@ -267,6 +270,8 @@ session avola-caffeine off
 shell settings set caffeineScreen '"on"'
 sleep 3
 # Minimizing.
+session kitty >/dev/null 2>&1 &
+sleep 8
 desk dispatch "hl.dsp.window.move({ workspace = 'special:minimized', follow = false })"
 sleep 3
 desk clients -j | grep -q 'special:minimized' || problem "a window cannot be minimized"
