@@ -39,6 +39,14 @@ packages=(
     slurp
     swappy
     wl-clipboard
+    # Clipboard history.
+    cliphist
+    # Speakers awake plays its tone with these.
+    pipewire-utils
+    # Wi-Fi, power modes and the brightness keys.
+    NetworkManager-wifi
+    tuned-ppd
+    brightnessctl
 )
 # No kernel packages: the image keeps the kernel of the base.
 dnf -y install --setopt=install_weak_deps=False --exclude='kernel*' "${packages[@]}"
@@ -55,6 +63,7 @@ cp -r /tmp/shell/shell /usr/share/avola/shell
 rm -rf /tmp/shell
 
 systemctl enable sddm.service
+systemctl enable bluetooth.service
 # Vienna time. An installer can offer a choice later.
 ln -sfn ../usr/share/zoneinfo/Europe/Vienna /etc/localtime
 systemctl set-default graphical.target
@@ -93,7 +102,8 @@ for file in \
     /usr/share/X11/xkb/symbols/de \
     /usr/bin/quickshell /usr/bin/nmcli /usr/bin/pgrep /usr/share/avola/shell/shell.qml \
     /usr/share/avola/shell/LockScreen.qml /usr/bin/nautilus /usr/bin/grim /usr/bin/slurp /usr/bin/swappy /usr/bin/wl-copy \
-    /usr/bin/avola-screenshot /etc/skel/.config/swappy/config /etc/pam.d/login \
+    /usr/bin/avola-screenshot /etc/skel/.config/swappy/config /usr/bin/avola-caffeine /usr/bin/avola-speakers-awake \
+    /usr/bin/cliphist /usr/bin/pw-play /usr/bin/pw-dump /usr/bin/gdbus /usr/bin/firefox /usr/bin/brightnessctl /etc/pam.d/login \
     /etc/skel/.config/hypr/hyprland.lua /etc/xdg/kitty/kitty.conf \
     /etc/sddm/avola-weston.ini /etc/sddm.conf.d/50-avola.conf \
     /etc/vconsole.conf /etc/X11/xorg.conf.d/00-keyboard.conf /etc/locale.conf; do

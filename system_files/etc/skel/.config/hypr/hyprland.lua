@@ -39,6 +39,8 @@ hl.bind("SUPER + TAB", hl.dsp.focus({ workspace = "e+1" }))
 hl.bind("ALT + TAB", hl.dsp.window.cycle_next())
 hl.bind("SUPER + S", hl.dsp.workspace.toggle_special("scratch"))
 hl.bind("SUPER + ALT + S", hl.dsp.window.move({ workspace = "special:scratch" }))
+-- Super+M: the window goes to the dock. A click there brings it back.
+hl.bind("SUPER + M", hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
 -- Super and the mouse move and resize floating windows.
 hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
@@ -57,6 +59,28 @@ end)
 hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("quickshell ipc -p " .. shell .. " call launcher toggle"))
 
 hl.bind("SUPER + CTRL + L", hl.dsp.exec_cmd("quickshell ipc -p " .. shell .. " call lock lock"))
+
+-- Pop-ups of the shell.
+local function panel(name)
+    return hl.dsp.exec_cmd("quickshell ipc -p " .. shell .. " call panel toggle " .. name)
+end
+hl.bind("SUPER + K", panel("keys"))
+hl.bind("SUPER + ESCAPE", panel("power"))
+hl.bind("SUPER + CTRL + V", panel("clipboard"))
+
+-- What is copied is remembered for Super+Ctrl+V.
+hl.on("hyprland.start", function()
+    hl.exec_cmd("wl-paste --watch cliphist store")
+end)
+
+-- The laptop's sound and brightness keys.
+local held = { locked = true, repeating = true }
+hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), held)
+hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"), held)
+hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true })
+hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), { locked = true })
+hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl set 5%+"), held)
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl set 5%-"), held)
 
 -- Workspaces, as in Omarchy.
 for i = 1, 4 do

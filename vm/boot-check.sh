@@ -94,6 +94,35 @@ sleep 8
 desk clients | grep -qi 'swappy' || problem "the screenshot editor does not open"
 echo "BOOTCHECK SCREEN shot"
 sleep 20
+# Every pop-up opens.
+for name in settings sound network bluetooth battery calendar clipboard power keys; do
+    shell panel toggle "$name"
+    sleep 3
+    desk layers | grep -q 'avola-popup' || problem "the $name pop-up does not open"
+    if [[ $name == settings || $name == keys || $name == network ]]; then
+        echo "BOOTCHECK SCREEN $name"
+        sleep 20
+    fi
+    shell panel toggle "$name"
+    sleep 1
+done
+# Caffeine, with the speakers switch.
+session avola-speakers-awake on
+session avola-caffeine on
+sleep 3
+[[ $(session avola-caffeine status) == on ]] || problem "Caffeine does not start"
+session systemctl --user is-active avola-speakers-awake.service || problem "Speakers awake does not start with Caffeine"
+session avola-caffeine off
+sleep 3
+session systemctl --user is-active --quiet avola-speakers-awake.service && problem "Speakers awake stays on without Caffeine"
+# The clipboard is remembered.
+session wl-copy "starhaven clipboard"
+sleep 3
+session cliphist list | grep -q 'starhaven clipboard' || problem "the clipboard history stays empty"
+# Minimizing.
+desk dispatch "hl.dsp.window.move({ workspace = 'special:minimized', follow = false })"
+sleep 3
+desk clients -j | grep -q 'special:minimized' || problem "a window cannot be minimized"
 echo "--- shell log after the tests"
 late=$(find "/run/user/$uid/quickshell" -name '*.log' -type f -exec cat {} + 2>/dev/null)
 echo "$late" | tail -n 40
