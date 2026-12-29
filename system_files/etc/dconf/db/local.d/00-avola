@@ -2,3 +2,9 @@
 [org/gnome/desktop/interface]
 color-scheme='prefer-dark'
 gtk-theme='Adwaita-dark'
+
+# A USB device you plug in (a phone, a stick) stays with this computer, not
+# with a running virtual machine. In the machine's window you can still hand
+# one over: Virtual Machine, Redirect USB device.
+[org/virt-manager/virt-manager/console]
+auto-redirect=false

@@ -77,6 +77,9 @@ sleep 20
 echo "BOOTCHECK TYPE"
 sleep 30
 [[ $(shell lock locked) == false ]] || problem "the password did not unlock the screen"
+# No lock or sleep for the rest of the test.
+shell settings set lockAfter 0
+shell settings set sleepAfter 0
 # The float button and Super+T use this.
 session kitty >/dev/null 2>&1 &
 sleep 8
@@ -112,7 +115,7 @@ dark=$(session gdbus call --session --dest org.freedesktop.portal.Desktop --obje
 echo "colour scheme: $dark"
 [[ $dark == *"uint32 1"* ]] || problem "programs are not told that the desktop is dark"
 # Every tab of the settings, and the settings as a window.
-for tab in bars glow power layout; do
+for tab in bars glow look power layout; do
     shell settings tab "$tab"
     shell panel toggle settings
     sleep 3
@@ -190,6 +193,79 @@ session systemctl --user is-active --quiet avola-speakers-awake.service && probl
 session wl-copy "starhaven clipboard"
 sleep 3
 session cliphist list | grep -q 'starhaven clipboard' || problem "the clipboard history stays empty"
+# The programs got Supernova's colours and pointer.
+home=$(getent passwd test | cut -d: -f6)
+grep -q '^background' "$home/.config/avola/kitty.conf" || problem "the terminal got no colours"
+ls -d "$home"/.local/share/icons/supernova-cursor-* || problem "there is no Supernova pointer"
+# Light, another background and another picture.
+shell settings set mode '"light"'
+shell settings set surface '"glacier"'
+shell settings set accent '"ice"'
+shell settings set wallpaper '"eclipse"'
+sleep 6
+dark=$(session gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+    --method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance color-scheme 2>&1)
+[[ $dark == *"uint32 2"* ]] || problem "programs are not told that the desktop is light: $dark"
+pkill -x kitty
+pkill -f nautilus
+sleep 2
+echo "BOOTCHECK SCREEN light"
+sleep 20
+shell panel toggle settings
+sleep 3
+echo "BOOTCHECK SCREEN light-settings"
+sleep 15
+shell panel toggle settings
+shell settings set mode '"dark"'
+shell settings set surface '"black"'
+shell settings set accent '"red"'
+shell settings set wallpaper '"shockwave"'
+sleep 4
+# The Screens menu, and a size that is taken back and one that is kept.
+width() { desk monitors -j | grep -m1 -o '"width": [0-9]*' | grep -o '[0-9]*'; }
+before=$(width)
+shell panel toggle screens
+sleep 4
+desk monitors -j | grep 'availableModes'
+echo "BOOTCHECK SCREEN screens"
+sleep 20
+shell panel toggle screens
+shell settings screen 1280 720
+sleep 4
+[[ $(width) == 1280 ]] || problem "the screen size does not change (width $(width))"
+echo "BOOTCHECK SCREEN keep"
+sleep 25
+[[ $(width) == "$before" ]] || problem "an unanswered size change is not undone (width $(width))"
+shell settings screen 1280 720
+sleep 3
+shell settings screenAnswer true
+sleep 18
+[[ $(width) == 1280 ]] || problem "a kept screen size does not stay (width $(width))"
+shell settings screen "$before" 800
+sleep 3
+shell settings screenAnswer true
+sleep 3
+# The password window for administrator rights.
+desk dispatch "hl.dsp.exec_cmd('pkexec true')"
+sleep 5
+desk layers | grep -q 'avola-password' || problem "there is no password window"
+echo "BOOTCHECK SCREEN password"
+sleep 20
+pkill -x pkexec
+sleep 2
+# USB devices stay with this computer.
+[[ $(session gsettings --schemadir /usr/share/glib-2.0/schemas list-schemas | grep -c virt-manager) == 0 ]] \
+    && { grep -q 'auto-redirect=false' /etc/dconf/db/local.d/00-avola || problem "the USB rule for virtual machines is missing"; }
+# Caffeine on: after one minute without input the screensaver comes by itself.
+shell settings set caffeineAfter 1
+shell settings set caffeineScreen '"saver"'
+session avola-caffeine on
+sleep 110
+[[ $(shell settings resting) == true ]] || problem "the screensaver does not start by itself"
+shell settings saver false
+session avola-caffeine off
+shell settings set caffeineScreen '"on"'
+sleep 3
 # Minimizing.
 desk dispatch "hl.dsp.window.move({ workspace = 'special:minimized', follow = false })"
 sleep 3
