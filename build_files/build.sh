@@ -103,3 +103,6 @@ if verify "$dir/broken.lua"; then
     fail "the config check accepts a broken file, so it proves nothing"
 fi
 rm -rf "$dir" /tmp/kiosk /tmp/locales
+
+# mcelog does not support AMD processors and leaves a failed service behind.
+systemctl mask mcelog.service
