@@ -65,7 +65,8 @@ packages+=("${more[@]}")
 # Ours, copied before; the package brings a file of the same name.
 cp -p /usr/bin/dropbox /tmp/our-dropbox
 # No kernel packages: the image keeps the kernel of the base.
-dnf -y install --setopt=install_weak_deps=False --exclude='kernel*' "${packages[@]}"
+no_kernel=(--exclude=kernel --exclude=kernel-core '--exclude=kernel-modules*' '--exclude=kernel-devel*' '--exclude=kernel-debug*')
+dnf -y install --setopt=install_weak_deps=False "${no_kernel[@]}" "${packages[@]}"
 mv /usr/bin/dropbox /usr/libexec/avola-dropbox/dropbox-launcher
 mv /tmp/our-dropbox /usr/bin/dropbox
 bash /run/avola-build/extras.sh
@@ -100,6 +101,9 @@ OS
 for name in "${packages[@]}" weston; do
     rpm -q "$name" >/dev/null || fail "package $name is not installed"
 done
+
+kernels=(/usr/lib/modules/*/)
+[[ ${#kernels[@]} == 1 ]] || fail "there is more than one kernel: ${kernels[*]}"
 
 # Everything the set provides must come from the set, not from Fedora.
 for name in hyprland hyprutils hyprlang hyprgraphics hyprcursor aquamarine hyprwire quickshell; do
