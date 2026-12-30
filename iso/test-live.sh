@@ -26,6 +26,9 @@ instance=$(ls "/run/user/$uid/hypr" | head -n 1)
 windows=$(runuser -u liveuser -- env XDG_RUNTIME_DIR="/run/user/$uid" HYPRLAND_INSTANCE_SIGNATURE="$instance" hyprctl clients)
 echo "$windows" | grep -E 'class:|title:'
 grep -qiE 'class: .*(firefox|anaconda)' <<<"$windows" || problem "the installer's window did not open"
+# A person creates the first user here, so that page must not be hidden.
+grep -q 'hidden_webui_pages' /run/anaconda/anaconda.conf || problem "the installer's settings cannot be read"
+grep -A6 '^hidden_webui_pages' /run/anaconda/anaconda.conf | grep -q 'accounts' && problem "the installer hides the page for the first user"
 [[ $ok == 1 ]] || { journalctl -b --no-pager | grep -iE 'anaconda|liveinst|cockpit|webui|pkexec|avola' | tail -n 60; tail -n 40 /tmp/anaconda.log; }
 
 # Only one installer may run: close the one with the window.
