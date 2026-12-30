@@ -410,8 +410,13 @@ powered() { desk monitors -j | grep -m1 -o '"dpmsStatus": [a-z]*'; }
 for how in saver off; do
     shell settings set caffeineScreen "\"$how\""
     session wtype -k Shift_L
-    sleep 85
-    echo "rest $how: $(shell settings resting), $(powered)"
+    # A window that opens late counts as activity and starts the minute again.
+    for (( waited = 0; waited < 170; waited += 5 )); do
+        sleep 5
+        [[ -n $(shell settings resting) ]] && break
+    done
+    sleep 5
+    echo "rest $how: $(shell settings resting) after $waited s, $(powered)"
     [[ $(shell settings resting) == "$how" ]] || problem "the screen does not rest by itself ($how)"
     if [[ $how == off ]]; then
         [[ $(powered) == *false ]] || problem "the screen is not switched off"
@@ -431,9 +436,47 @@ sleep 8
 desk dispatch "hl.dsp.window.move({ workspace = 'special:minimized', follow = false })"
 sleep 3
 desk clients -j | grep -q 'special:minimized' || problem "a window cannot be minimized"
+# Both Claudes through PTLA-portal, as a person would: installed, found, opened.
+home=$(getent passwd test | cut -d: -f6)
+person() { session env HOME="$home" PATH="$home/.local/bin:/usr/bin" "$@"; }
+person timeout 600 /usr/libexec/ptla/backend install claude-code || problem "PTLA-portal cannot install Claude Code"
+person claude --version || problem "Claude Code does not start"
+sleep 2
+[[ $(shell launcher knows avola-claude) == true ]] || problem "the search does not find Claude Code"
+person bash /usr/share/avola/shell/claude-terminal.sh >/dev/null 2>&1 &
+sleep 15
+desk clients | grep -q 'class: avola-claude' || problem "Claude Code does not open in a terminal"
+echo "BOOTCHECK SCREEN code"
+sleep 20
+pkill -x claude
+# GitHub limits downloads for shared machines such as this one: that is not our fault.
+if person curl -fsSL -o /dev/null https://api.github.com/repos/aaddrick/claude-desktop-debian/releases/latest; then
+    person timeout 900 /usr/libexec/ptla/backend install claude-desktop || problem "PTLA-portal cannot install Claude Desktop"
+    sleep 2
+    [[ $(shell launcher knows avola-claude-desktop) == true ]] || problem "the search does not find Claude Desktop"
+    person "$home/.local/share/avola/apps/claude-desktop/AppRun" > /tmp/claude-desktop.log 2>&1 &
+    sleep 40
+    desk clients | grep -E 'class:|title:'
+    desk clients | grep -E 'class:' | grep -qi 'claude' || { problem "Claude Desktop does not open"; tail -n 40 /tmp/claude-desktop.log; }
+    echo "BOOTCHECK SCREEN assistant"
+    sleep 20
+    pkill -f apps/claude-desktop
+else
+    echo "Claude Desktop not tested: GitHub refused the question for the newest version"
+fi
+# Bazaar, the shop for Flatpaks.
+timeout 900 flatpak install --system -y --noninteractive flathub io.github.kolunmi.Bazaar >/dev/null || problem "Bazaar cannot be installed"
+sleep 3
+[[ $(shell launcher knows io.github.kolunmi.Bazaar) == true ]] || problem "the search does not find Bazaar"
+person flatpak run io.github.kolunmi.Bazaar >/dev/null 2>&1 &
+sleep 40
+desk clients | grep -qi 'bazaar' || problem "Bazaar does not open"
+echo "BOOTCHECK SCREEN bazaar"
+sleep 20
 echo "--- shell log after the tests"
 late=$(find "/run/user/$uid/quickshell" -name '*.log' -type f -exec cat {} + 2>/dev/null)
 echo "$late" | tail -n 40
+grep "rest: " <<<"$late"
 grep -qE 'ERROR|TypeError|ReferenceError' <<<"$late" && problem "the shell reports errors after the tests"
 cat /etc/os-release
 
