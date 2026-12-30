@@ -646,7 +646,7 @@ for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail pr
     else
         problem "$app does not open"
         find "$home/.cache" "$home/.config" -newer "$entry" -name '*.log' -path '*[Cc]laude*' -exec tail -n 25 {} +
-        journalctl -b --no-pager --since -2min | grep -vE 'setroubleshoot|audit' | tail -n 40
+        journalctl -b --no-pager --since -2min | grep -vE 'setroubleshoot|audit|runuser' | tail -n 40
     fi
     if [[ $app == claude-desktop ]]; then sleep 10; echo "BOOTCHECK SCREEN assistant"; sleep 20; fi
     pkill -f "$home/.local/share/avola/apps/$app/"

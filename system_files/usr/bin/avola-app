@@ -211,6 +211,8 @@ place_rpm() { # <rpm> <new dir> <app> – unpack, but only if the image has ever
         [[ -n ${req} ]] || continue
         # "(libdrm or libdrm2)": one of them is enough (Proton, 2026-12). Any other rule in
         # brackets is not understood and counts as missing.
+        # ChatGPT's install script teaches dnf its key; that script is never run here.
+        [[ ${req} == "(python3-libdnf5 if libdnf5)" ]] && continue
         if [[ ${req} == \(* ]]; then
             name=${req}
             if [[ ${req} =~ ^\([^\(\)]+\)$ && ! ${req} =~ \ (and|if|unless|with|without|else)\  ]]; then

@@ -149,6 +149,7 @@ pipewire-alsa
 fuse
 fuse-libs
 libxcrypt-compat
+openssl3-libs
 mesa-libGLU
 xrandr
 7zip-standalone
