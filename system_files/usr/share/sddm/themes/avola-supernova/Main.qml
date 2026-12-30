@@ -158,5 +158,9 @@ Rectangle {
         }
     }
 
-    Component.onCompleted: (user.text === "" ? user.input : password.input).forceActiveFocus()
+    Component.onCompleted: {
+        // Nobody has logged in yet and there is only one person: the name is clear.
+        if (user.text === "" && people.count === 1) user.text = people.itemAt(0).name;
+        (user.text === "" ? user.input : password.input).forceActiveFocus();
+    }
 }

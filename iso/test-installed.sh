@@ -11,6 +11,8 @@ systemctl --failed --no-pager --plain
 for unit in $(systemctl --failed --no-legend --plain | cut -d' ' -f1); do
     echo "--- $unit"; journalctl -b -u "$unit" --no-pager -o short-precise | tail -n 15
 done
+echo "--- labels corrected at the first start"; journalctl -b -u avola-var-labels --no-pager -o cat | tail -n 25
+ls -dZ /var/log/tuned
 [[ $state == running ]] || problem "something did not start"
 mokutil --sb-state
 grep -E '^(PRETTY_NAME|VARIANT_ID)=' /etc/os-release

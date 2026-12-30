@@ -546,6 +546,7 @@ shell panel toggle settings
 shell settings set wallpaper '"shockwave"'
 }
 programs_part() {
+flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || problem "Flathub cannot be added"
 # --- The Avola menu and the page "System" ---
 pkill -x kitty
 shell panel toggle menu
