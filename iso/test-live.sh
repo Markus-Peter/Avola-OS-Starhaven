@@ -36,34 +36,28 @@ pkill -f webui-desktop; pkill -u liveuser firefox; pkill -f 'bin/anaconda'
 sleep 10
 pkill -KILL -f 'bin/anaconda|pyanaconda'
 rm -f /run/user/0/anaconda.pid /var/run/anaconda.pid
-# The answers a person gives in the window; the rest is the stick's own.
-cat > /tmp/test.ks <<'KS'
-lang en_US.UTF-8
-keyboard --xlayouts=de
-timezone Europe/Vienna --utc
-ignoredisk --only-use=vda
-zerombr
-clearpart --all --initlabel --disklabel=gpt
-autopart --type=btrfs --noswap
-rootpw --lock
-user --name=test --password=test --plaintext --groups=wheel
-%include /usr/share/avola/installer/install.ks
-KS
-# With answers from a file the installer restarts the computer at its end. Here the test goes on.
-systemctl mask --runtime reboot.target
-SECONDS=0
-if LANG=en_US.UTF-8 timeout 3000 anaconda --cmdline --kickstart=/tmp/test.ks > /tmp/test-install.log 2>&1; then
-    echo "installed in $((SECONDS / 60)) minutes"
-else
-    problem "the installation failed after $((SECONDS / 60)) minutes"
-fi
-tail -n 15 /tmp/test-install.log
+# Open it again, this time so that the test can press and type in the window.
+cat > /run/iso-as <<AS
+#!/usr/bin/bash
+exec runuser -u liveuser -- env HOME=/home/liveuser XDG_RUNTIME_DIR=/run/user/$uid HYPRLAND_INSTANCE_SIGNATURE=$instance \
+    WAYLAND_DISPLAY=wayland-1 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus "\$@"
+AS
+chmod 755 /run/iso-as
+/run/iso-as systemctl --user set-environment MOZ_MARIONETTE=1
+/run/iso-as hyprctl dispatch 'hl.dsp.exec_cmd("liveinst")'
 if [[ $ok == 1 ]]; then
-    echo "ISOTEST LIVE OK"
-else
-    for file in /tmp/anaconda.log /tmp/program.log /tmp/packaging.log /tmp/storage.log /tmp/avola-*.log; do
-        echo "### $file"; tail -n 40 "$file"
-    done
+    if timeout 3600 python3 -u "$CREDENTIALS_DIRECTORY/avola.window" testdisk test; then
+        # The button must really restart the computer; the test machine then ends.
+        sleep 120
+        problem "the button at the end does not restart the computer"
+    else
+        problem "the installation in the window failed"
+    fi
 fi
+for file in /tmp/anaconda.log /tmp/program.log /tmp/packaging.log /tmp/storage.log /tmp/avola-*.log; do
+    echo "### $file"; tail -n 40 "$file"
+done
+ps axo pid,stat,etimes,wchan:30,args | tail -n 60
+journalctl -b --no-pager | tail -n 60
 sync
 systemctl poweroff

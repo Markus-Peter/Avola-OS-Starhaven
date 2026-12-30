@@ -1,0 +1,90 @@
+# Start-up picture and disk password of Avola Starhaven. From the Avola theme of the KDE system;
+# background.png (Shockwave in red) is made by build_files/art.sh.
+Window.SetBackgroundTopColor(0.02, 0.02, 0.024);
+Window.SetBackgroundBottomColor(0.02, 0.02, 0.024);
+# k: size against a 1080-line screen (the pictures are drawn at 2x, so f = k / 2 scales them)
+k = Window.GetHeight() / 1080;
+if (k < 0.6) k = 0.6;
+if (k > 2) k = 2;
+f = k / 2;
+# The star is right of the middle, so everything else stands on the left. On an upright screen: below it.
+w = Window.GetWidth();
+h = Window.GetHeight();
+cx = Window.GetX() + w * 0.25;
+cy = Window.GetY() + h / 2;
+if (w < h * 1.3) { cx = Window.GetX() + w / 2; cy = Window.GetY() + h * 0.78; }
+
+# The picture fills the screen, whatever its shape.
+paper = Image("background.png");
+grow = w / paper.GetWidth();
+if (h / paper.GetHeight() > grow) grow = h / paper.GetHeight();
+paper = paper.Scale(Math.Int(paper.GetWidth() * grow + 1), Math.Int(paper.GetHeight() * grow + 1));
+back = Sprite(paper);
+back.SetPosition(Window.GetX() + (w - paper.GetWidth()) / 2, Window.GetY() + (h - paper.GetHeight()) / 2, 0);
+
+fun scaled(name) {
+  img = Image(name);
+  return img.Scale(Math.Int(img.GetWidth() * f + 0.5), Math.Int(img.GetHeight() * f + 0.5));
+}
+
+logo_img = scaled("logo.png");
+logo = Sprite(logo_img);
+logo.SetPosition(cx - logo_img.GetWidth() / 2, cy - 136 * k, 5);
+
+# the progress line: a dim track, and the red line scaled to the progress
+track_img = scaled("track.png");
+track = Sprite(track_img);
+bar_x = cx - track_img.GetWidth() / 2;
+bar_y = cy + 134 * k;
+track.SetPosition(bar_x, bar_y, 5);
+fill_src = Image("fill.png");
+fill = Sprite(); fill.SetPosition(bar_x, bar_y, 6);
+bar_h = track_img.GetHeight();
+shown = -1;
+
+progress = 0;
+fun boot_progress_cb(duration, p) { progress = p; }
+fun refresh_cb() {
+  long = Math.Int(track_img.GetWidth() * progress);
+  if (long < 1) long = 1;
+  if (long != shown) {
+    fill.SetImage(fill_src.Scale(long, bar_h));
+    shown = long;
+  }
+}
+Plymouth.SetBootProgressFunction(boot_progress_cb);
+Plymouth.SetRefreshFunction(refresh_cb);
+
+# disk password: the field takes the progress line's place
+field_img = scaled("field.png");
+field = Sprite(field_img); field.SetOpacity(0);
+field_y = bar_y - field_img.GetHeight() / 2 + 62 * k;    # room for the text between tagline and field
+field.SetPosition(cx - field_img.GetWidth() / 2, field_y, 20);
+dot_img = scaled("dot.png");
+prompt = Sprite(); prompt.SetZ(20);
+for (i = 0; i < 32; i++) { dots[i] = Sprite(dot_img); dots[i].SetOpacity(0); dots[i].SetZ(21); }
+
+fun password_cb(text, bullets) {
+  field.SetOpacity(1);
+  track.SetOpacity(0);
+  fill.SetOpacity(0);
+  # systemd asks "Please enter passphrase for disk luks-<long id>:" – short here (Markus 24 Dec 2026); any other
+  # question (a PIN, a recovery key) keeps its own words
+  if (text.SubString(0, 32) == "Please enter passphrase for disk") text = "Encryption password";
+  prompt.SetImage(Image.Text(text, 0.8, 0.8, 0.83));
+  prompt.SetPosition(cx - prompt.GetImage().GetWidth() / 2, field_y - prompt.GetImage().GetHeight() - 14 * k, 20);
+  prompt.SetOpacity(1);
+  n = bullets; if (n > 32) n = 32;
+  x0 = cx - field_img.GetWidth() / 2 + 22 * k;
+  for (i = 0; i < 32; i++) {
+    if (i < n) { dots[i].SetPosition(x0 + i * 18 * k, field_y + field_img.GetHeight() / 2 - dot_img.GetHeight() / 2, 21); dots[i].SetOpacity(1); }
+    else dots[i].SetOpacity(0);
+  }
+}
+fun normal_cb() {
+  field.SetOpacity(0); prompt.SetOpacity(0); track.SetOpacity(1); fill.SetOpacity(1);
+  for (i = 0; i < 32; i++) dots[i].SetOpacity(0);
+}
+Plymouth.SetDisplayPasswordFunction(password_cb);
+Plymouth.SetDisplayNormalFunction(normal_cb);
+Plymouth.SetQuitFunction(normal_cb);

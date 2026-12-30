@@ -51,6 +51,12 @@ grep -q "registry:$TARGET" /usr/share/avola/installer/install.ks
 printf '%%include /usr/share/avola/installer/install.ks\n' > /usr/share/anaconda/interactive-defaults.ks
 
 install -Dm755 "$live/avola-install" /usr/bin/avola-install
+install -Dm755 "$live/avola-install-trace" /usr/libexec/avola-install-trace
+install -Dm644 "$live/avola-install-trace.service" /usr/lib/systemd/system/avola-install-trace.service
+systemctl enable avola-install-trace.service
+# A program that does not want to end must not hold up the restart.
+install -d /etc/systemd/system.conf.d
+printf '[Manager]\nDefaultTimeoutStopSec=10s\n' > /etc/systemd/system.conf.d/50-live.conf
 entry=/usr/share/applications/avola-install.desktop
 install -Dm644 "$live/avola-install.desktop" "$entry"
 desktop-file-validate "$entry"
@@ -58,7 +64,16 @@ desktop-file-validate "$entry"
 rm -f /usr/share/applications/{liveinst,anaconda}.desktop /etc/xdg/autostart/liveinst-setup.desktop
 install -Dm644 "$entry" /etc/skel/.config/autostart/avola-install.desktop
 # PTLA-portal's welcome belongs to the installed system.
-install -Dm644 /dev/null /etc/skel/.local/state/avola/ptla-welcome.done
+install -Dm644 /dev/null /etc/skel/.local/state/avola/ptla-startup.off
+
+# The words below the first user's password (the disk's needs 6 characters and keeps its own).
+# The page is packed, so it is opened, changed and packed again.
+page=/usr/share/cockpit/anaconda-webui/index.js
+new='. With great power comes great responsibility.'
+if [[ -f $page.gz ]]; then gunzip "$page.gz"; fi
+sed -i -E 's/\("Must be at least \$0 characters"\),([A-Za-z_$]+)\["min-length"\]\.v\)/&+(\1["min-length"].v<6?"'"$new"'":"")/' "$page"
+[[ $(grep -o "$new" "$page" | wc -l) == 1 ]]
+gzip -9n "$page"
 
 # The installer's window in Supernova's colours.
 look=/usr/share/cockpit/branding/fedora-starhaven
@@ -90,7 +105,7 @@ for file in BOOT/BOOTX64.EFI BOOT/grubx64.efi fedora/shimx64.efi fedora/grubx64.
 done
 
 mkdir -p /usr/lib/bootc-image-builder
-common="quiet root=live:CDLABEL=$label enforcing=0 rd.live.image"
+common="quiet rhgb root=live:CDLABEL=$label enforcing=0 rd.live.image"
 cat > /usr/lib/bootc-image-builder/iso.yaml <<YAML
 label: "$label"
 grub2:

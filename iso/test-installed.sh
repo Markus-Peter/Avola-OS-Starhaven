@@ -16,11 +16,15 @@ echo "--- wrong security labels in /var"
 restorecon -RFnv -e /var/home -e /var/lib/flatpak -e /var/lib/containers /var 2>&1 | tail -n 20
 [[ $state == running ]] || problem "something did not start"
 mokutil --sb-state
+cat /proc/cmdline /etc/vconsole.conf
+grep -qw rhgb /proc/cmdline || problem "the start-up picture is not switched on"
 grep -E '^(PRETTY_NAME|VARIANT_ID)=' /etc/os-release
 grep -q '^VARIANT_ID=starhaven' /etc/os-release || problem "this is not Avola Starhaven"
 [[ ! -e /usr/share/avola/live ]] || problem "parts of the live system were installed"
+lsblk -no TYPE | grep -q crypt || problem "the disk is not encrypted"
+grep -q "ps axo" /var/log/avola-install/live.log || problem "the log of the installation is not on the disk"
 ! id liveuser 2>/dev/null || problem "the live user was installed"
-[[ $(readlink -e /etc/localtime) == */Europe/Vienna ]] || problem "the time zone is wrong"
+readlink -e /etc/localtime
 localectl status
 bootc status
 bootc status | grep -q "$(cat "$CREDENTIALS_DIRECTORY/avola.target")" || problem "updates would not come from our address"
@@ -34,6 +38,13 @@ sleep 60
 pgrep -u test -x Hyprland >/dev/null || problem "the new person cannot log in"
 pgrep -u test -x quickshell >/dev/null || problem "the new person gets no desktop"
 echo "ISOTEST SCREEN installed-desktop"
-sleep 15
+# Passwords of programs: the store must be there and open, also minutes after the login.
+sleep 130
+secrets() {
+    runuser -u test -- env XDG_RUNTIME_DIR="/run/user/$(id -u test)" busctl --user "$@"
+}
+secrets call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service ReadAlias s default
+[[ $(secrets get-property org.freedesktop.secrets /org/freedesktop/secrets/collection/login org.freedesktop.Secret.Collection Locked) == "b false" ]] \
+    || problem "the password store is not open after the login"
 if [[ $ok == 1 ]]; then echo "ISOTEST INSTALLED OK"; else journalctl -b --no-pager -p err | tail -n 60; fi
 systemctl poweroff

@@ -38,6 +38,11 @@ packages=(
     wireplumber
     upower
     adwaita-icon-theme
+    # The picture while starting.
+    plymouth
+    plymouth-scripts
+    plymouth-plugin-script
+    plymouth-plugin-label
     # The file manager, Super+E.
     nautilus
     # Screenshots: take, drag an area, edit and copy without saving.
@@ -71,6 +76,7 @@ dnf -y install --setopt=install_weak_deps=False "${no_kernel[@]}" "${packages[@]
 mv /usr/bin/dropbox /usr/libexec/avola-dropbox/dropbox-launcher
 mv /tmp/our-dropbox /usr/bin/dropbox
 bash /run/avola-build/extras.sh
+bash /run/avola-build/boot.sh
 
 rm /etc/yum.repos.d/avola-set.repo
 dnf clean all
@@ -119,9 +125,12 @@ for file in \
     /usr/share/wayland-sessions/hyprland.desktop \
     /usr/share/X11/xkb/symbols/de \
     /usr/bin/quickshell /usr/bin/nmcli /usr/bin/pgrep /usr/share/avola/shell/shell.qml \
-    /usr/share/avola/shell/{accent,glow,night}.frag.qsb /usr/bin/avola-remind /usr/bin/xdg-user-dir /usr/bin/busctl /usr/share/avola/themes/supernova/theme.json \
+    /usr/share/avola/shell/{accent,glow,night,motion,particles}.frag.qsb /usr/bin/avola-remind /usr/bin/xdg-user-dir /usr/bin/busctl /usr/share/avola/themes/supernova/theme.json \
     /usr/share/avola/themes/supernova/pointer/pointers.bin \
-    /usr/share/sounds/supernova-pulse/stereo/desktop-login.oga \
+    /usr/share/sounds/{supernova-pulse,midgard-struck-stone}/stereo/desktop-login.oga \
+    /usr/share/avola/themes/{supernova,midgard,avola}/{theme.json,preview.jpg} \
+    /usr/share/avola/themes/midgard/sounds/midgard-struck-stone/stereo/desktop-login.oga \
+    /usr/share/avola/themes/midgard/wallpapers/midgard-aurora/contents/motion/dark/3840x2160-rgb.png \
     /usr/share/sddm/themes/avola-supernova/background.jpg /usr/bin/python3 /usr/bin/gsettings /usr/bin/pkexec \
     /usr/share/avola/shell/LockScreen.qml /usr/bin/nautilus /usr/bin/grim /usr/bin/slurp /usr/bin/swappy /usr/bin/wl-copy \
     /usr/bin/avola-screenshot /etc/skel/.config/swappy/config /usr/bin/avola-caffeine /usr/bin/avola-speakers-awake \
@@ -178,7 +187,8 @@ component() {
     done
 }
 component avola-shell /usr/share/avola/shell
-component avola-themes /usr/share/avola/themes /usr/share/sounds/supernova-pulse /usr/share/sddm/themes/avola-supernova
+component avola-themes /usr/share/avola/themes /usr/share/sounds/{supernova-pulse,midgard-struck-stone} /usr/share/sddm/themes/avola-supernova
 component avola-apps /usr/bin/{ptla,app-plug,bootc-image-switcher} /usr/libexec/{ptla,app-plug,bootc-image-switcher}
+component avola-start /usr/lib/modules/*/initramfs.img /usr/share/plymouth/themes/avola-supernova
 component voxtype /usr/lib/voxtype
 if [[ -d /usr/lib/opt ]]; then component opt /usr/lib/opt; fi

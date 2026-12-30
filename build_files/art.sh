@@ -28,16 +28,25 @@ fi
 # The shell, without its repository files.
 mkdir -p /out/usr/share/avola/themes /out/usr/share/sounds /out/usr/share/sddm/themes/avola-supernova
 cp -r /tmp/shell/shell /out/usr/share/avola/shell
-for shader in accent glow night; do
+for shader in accent glow night motion particles; do
     /usr/lib64/qt6/bin/qsb --qt6 -o "/out/usr/share/avola/shell/$shader.frag.qsb" "/out/usr/share/avola/shell/$shader.frag"
 done
 
-cp -r /tmp/themes/supernova /out/usr/share/avola/themes/supernova
-cp -r /out/usr/share/avola/themes/supernova/sounds/supernova-pulse /out/usr/share/sounds/supernova-pulse
-rm -r /out/usr/share/avola/themes/supernova/sounds
+cp -r /tmp/themes/{supernova,midgard,avola} /out/usr/share/avola/themes/
+# Programs look for sounds in one common folder; the themes keep a link.
+for sounds in /out/usr/share/avola/themes/*/sounds/*/; do
+    name=$(basename "$sounds")
+    mv "$sounds" "/out/usr/share/sounds/$name"
+    ln -s "/usr/share/sounds/$name" "${sounds%/}"
+done
 
 # The login screen's picture: Shockwave in Supernova's red.
 paper=/tmp/themes/supernova/wallpapers/supernova-shockwave/contents
 magick "$paper/accent/dark/3840x2160.jpg" -colorspace sRGB +level-colors 'black,#E5383B' /tmp/accent.png
 magick "$paper/images_dark/3840x2160.jpg" /tmp/accent.png -compose plus -composite -quality 88 \
     /out/usr/share/sddm/themes/avola-supernova/background.jpg
+
+# The same picture behind the start and the disk password, small enough for the start files.
+boot=/out/usr/share/plymouth/themes/avola-supernova
+mkdir -p "$boot"
+magick /out/usr/share/sddm/themes/avola-supernova/background.jpg -resize 1920x1080 -strip "PNG24:$boot/background.png"

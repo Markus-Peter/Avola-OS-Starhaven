@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# While the new disk is open, the live system's log is kept on it. If the installer ever
+# freezes at the end, /var/log/avola-install/live.log on the new system tells more.
+to=/mnt/sysimage/var/log/avola-install
+while sleep 5; do
+    if mountpoint -q /mnt/sysimage/var && [[ -d $to ]]; then
+        { date; uptime; journalctl -b -o short-precise --no-pager | tail -n 5000
+          ps axo pid,stat,etimes,wchan:30,args; } > "$to/live.new" 2>/dev/null \
+            && chmod 600 "$to/live.new" && mv -f "$to/live.new" "$to/live.log" && sync -f "$to/live.log"
+    fi
+done
