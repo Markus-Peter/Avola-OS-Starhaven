@@ -1,0 +1,56 @@
+#!/usr/bin/bash
+# A small reminder: a message after some minutes.
+#   avola-remind <minutes> [text]
+#   avola-remind list            id, time, minutes left and text, with tabs between
+#   avola-remind cancel <id>
+# Each one is a timer of the system, so it comes even when the shell restarts.
+# It does not outlive logging out.
+set -euo pipefail
+state=${XDG_RUNTIME_DIR:?}/avola-reminders
+mkdir -p "$state"
+
+known() { [[ $1 =~ ^[0-9]+$ && -f $state/$1 ]]; }
+
+case ${1:-} in
+    list)
+        now=$(date +%s)
+        for file in "$state"/*; do
+            [[ -f $file ]] || continue
+            id=${file##*/}
+            systemctl --user is-active --quiet "avola-remind-$id.timer" || { rm -f "$file"; continue; }
+            IFS=$'\t' read -r due text <"$file"
+            printf '%s\t%s\t%s\t%s\n' "$due" "$id" "$(((due - now + 59) / 60))" "$text"
+        done | sort -n | while IFS=$'\t' read -r due id left text; do
+            printf '%s\t%s\t%s\t%s\n' "$id" "$(date -d "@$due" +%H:%M)" "$left" "$text"
+        done
+        ;;
+    cancel)
+        known "${2:-}" || exit 0
+        systemctl --user stop "avola-remind-$2.timer" || true
+        rm -f "$state/$2"
+        ;;
+    fire)               # called by the timer
+        known "${2:-}" || exit 0
+        IFS=$'\t' read -r _ text <"$state/$2"
+        rm -f "$state/$2"
+        # Urgent: it stays until it is clicked away.
+        busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+            org.freedesktop.Notifications Notify 'susssasa{sv}i' \
+            -- "Avola Starhaven" 0 appointment-soon "Reminder" "$text" 0 1 urgency y 2 0 >/dev/null
+        ;;
+    *)
+        [[ ${1:-} =~ ^[0-9]{1,3}$ ]] && ((10#$1 >= 1 && 10#$1 <= 600)) || {
+            echo "usage: avola-remind <1 to 600 minutes> [text] | list | cancel <id>" >&2
+            exit 1
+        }
+        minutes=$((10#$1))
+        shift
+        text=${*:-Time is up}
+        text=${text//[$'\t\n']/ }
+        id=$(date +%s%N)
+        # The text stays in the file: on a command line systemd would change % and $.
+        printf '%s\t%s\n' "$(($(date +%s) + minutes * 60))" "$text" >"$state/$id"
+        systemd-run --user --quiet --collect --unit="avola-remind-$id" --on-active="${minutes}m" \
+            --timer-property=AccuracySec=1s /usr/bin/avola-remind fire "$id"
+        ;;
+esac

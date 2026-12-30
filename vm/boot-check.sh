@@ -8,6 +8,9 @@ problem() {
     ok=0
 }
 
+# If this script itself breaks off, the machine must still switch off, or the test waits for hours.
+trap 'echo "BOOTCHECK PROBLEM: the test broke off"; sync; systemctl poweroff' EXIT
+
 echo "BOOTCHECK start"
 # The Flatpaks are checked at the end; downloading them now would slow the test down.
 systemctl stop avola-flathub.timer
@@ -34,6 +37,7 @@ printf '[Autologin]\nUser=test\nSession=hyprland.desktop\n' > /etc/sddm.conf.d/9
 systemctl restart display-manager.service
 sleep 90
 uid=$(id -u test)
+home=$(getent passwd test | cut -d: -f6)
 pgrep -x Hyprland >/dev/null || problem "Hyprland is not running after login"
 pgrep -x quickshell >/dev/null || problem "the shell is not running"
 log=$(find "/run/user/$uid/quickshell" -name '*.log' -type f -exec cat {} + 2>/dev/null)
@@ -103,6 +107,10 @@ sleep 30
 # No lock or sleep for the rest of the test.
 shell settings set lockAfter 0
 shell settings set sleepAfter 0
+picture() { echo "BOOTCHECK SCREEN $1"; sleep "${2:-15}"; }
+
+# Two virtual machines share the tests, to be done sooner.
+desktop_part() {
 # The float button and Super+T use this.
 session kitty >/dev/null 2>&1 &
 sleep 8
@@ -436,8 +444,110 @@ sleep 8
 desk dispatch "hl.dsp.window.move({ workspace = 'special:minimized', follow = false })"
 sleep 3
 desk clients -j | grep -q 'special:minimized' || problem "a window cannot be minimized"
+# The clock's card: three world clocks in two styles, the pin, the reminder.
+shell settings city 'Sydney|Australia|-33.87|151.21|Australia/Sydney'
+session avola-remind 45 'Boot check: 100 % $HOME' || problem "a reminder cannot be set"
+shell panel toggle calendar
+sleep 5
+picture clock-orbit
+shell settings set worldView 2
+shell settings set worldStyle '"glow"'
+sleep 2
+picture clock-map
+shell settings set worldView 3
+sleep 2
+picture clock-watches
+shell settings set worldView 1
+session avola-remind list
+reminder=$(session avola-remind list | cut -f 1)
+session avola-remind list | grep -qF 'Boot check: 100 % $HOME' || problem "the reminder's text is not kept"
+session systemctl --user start "avola-remind-$reminder.service"
+sleep 3
+desk layers | grep -q 'avola-notifications' || problem "the reminder does not show"
+[[ -z $(session avola-remind list) ]] || problem "a reminder that came stays in the list"
+picture reminder
+shell panel toggle calendar
+sleep 1
+# A pinned card stays when another one opens and closes.
+shell panel pin calendar true
+shell panel toggle sound
+sleep 3
+shell panel toggle sound
+sleep 2
+[[ $(shell panel pinned calendar) == true ]] || problem "the clock's card does not stay pinned"
+desk layers | grep -q 'avola-popup' || problem "the pinned clock's card is gone"
+# Without the pin it is an ordinary card again: still open, closed by the next click.
+shell panel pin calendar false
+sleep 2
+[[ $(shell panel pinned calendar) == false ]] || problem "the pin does not come off"
+shell panel toggle calendar
+sleep 2
+desk layers | grep -q 'avola-popup' && problem "the clock's card does not close after the pin"
+# PULSE: the graphs, the details inside, the pin.
+session python3 -B /usr/share/avola/shell/pulse.py < <(echo open; sleep 4) | tail -n 1 | head -c 1500
+echo
+shell settings place meters p3
+shell panel toggle pulse
+sleep 40
+desk layers | grep -q 'avola-popup' || problem "PULSE does not open"
+picture pulse
+shell settings set pulseDetail '"cpu"'
+sleep 2
+picture pulse-cpu
+shell settings set pulseDetail '"net"'
+sleep 2
+picture pulse-net
+shell settings set pulseDetail '""'
+shell panel toggle pulse
+shell panel pin pulse true
+sleep 3
+desk layers | grep -q 'avola-popup' || problem "PULSE does not stay pinned"
+shell panel pin pulse false
+shell panel toggle pulse
+# Backgrounds: Bing's picture of the day, one own picture, a slideshow by name and shuffled.
+shell settings set wallpaper '"bing"'
+for (( waited = 0; waited < 60; waited += 5 )); do
+    sleep 5
+    [[ $(shell settings picture) == */Bing/* ]] && break
+done
+echo "Bing: $(shell settings picture)"
+[[ $(shell settings picture) == */Bing/* ]] || problem "Bing's picture of the day does not come"
+sleep 5
+picture bing
+own=$(getent passwd test | cut -d: -f6)/slides
+session mkdir -p "$own"
+for name in 1-shockwave 2-eclipse 3-pulsar; do
+    file=$(find /usr/share/avola/themes/supernova/wallpapers -path "*supernova-${name#*-}*images_dark*" -name '*.jpg' | head -n 1)
+    session cp "$file" "$own/$name #1.jpg" || problem "there is no picture for $name"
+done
+shell settings set wallpaperFolder "\"$own\""
+shell settings set ownShow '"slides"'
+shell settings set slideOrder '"name"'
+shell settings set wallpaper '"own"'
+sleep 4
+first=$(shell settings picture)
+shell settings nextPicture
+second=$(shell settings picture)
+shell settings nextPicture
+shell settings nextPicture
+echo "slideshow: $first, then $second"
+[[ $first == *1-shockwave* && $second == *2-eclipse* ]] || problem "the slideshow does not follow the names"
+[[ $(shell settings picture) == "$first" ]] || problem "the slideshow does not start again"
+shell settings set slideOrder '"shuffle"'
+shell settings set slideMinutes 1
+before=$(shell settings picture)
+sleep 66
+[[ $(shell settings picture) != "$before" ]] || problem "the slideshow does not change by itself"
+shell settings tab look
+shell panel toggle settings
+sleep 3
+picture slideshow
+shell panel toggle settings
+shell settings set wallpaper '"shockwave"'
+}
+programs_part() {
+flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || problem "Flathub cannot be added"
 # --- The Avola menu and the page "System" ---
-picture() { echo "BOOTCHECK SCREEN $1"; sleep "${2:-15}"; }
 pkill -x kitty
 shell panel toggle menu
 sleep 3
@@ -596,7 +706,7 @@ pkill -x kitty
 home=$(getent passwd test | cut -d: -f6)
 person() { session env HOME="$home" PATH="$home/.local/bin:/usr/bin" "$@"; }
 person timeout 600 /usr/libexec/ptla/backend install claude-code || problem "PTLA-portal cannot install Claude Code"
-person claude --version || problem "Claude Code does not start"
+person timeout 60 claude --version || problem "Claude Code does not start"
 sleep 2
 [[ $(shell launcher knows avola-claude) == true ]] || problem "the search does not find Claude Code"
 person bash /usr/share/avola/shell/claude-terminal.sh >/dev/null 2>&1 &
@@ -644,7 +754,9 @@ sleep 20
 desk dispatch "hl.dsp.window.close()"
 # Each home app has to open a window of its own.
 # (A window that closes late must not hide a new one, so the windows are compared one by one.)
-windows() { desk clients -j | grep -o '"address": "[^"]*"' | sort; }
+# The question for a keyring password is not a window of the app. Only this test sees it:
+# without a typed password at the login the keyring stays closed.
+windows() { desk clients -j | jq -r '.[] | select(.class | test("^gcr-prompter$") | not) | .address' | sort; }
 new_window() { [[ -n $(comm -13 <(echo "$before") <(windows)) ]]; }
 for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail proton-authenticator; do
     entry="$home/.local/share/applications/avola-$app.desktop"
@@ -654,9 +766,12 @@ for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail pr
     for (( waited = 0; waited < 60; waited += 5 )); do
         sleep 5
         new_window && break
+        pkill -f gcr-prompter
     done
     if new_window; then
-        echo "PTLA $app: opens after about $waited s"
+        new=$(comm -13 <(echo "$before") <(windows) | head -n 1)
+        class=$(desk clients -j | jq -r --arg a "$new" '.[] | select(.address == $a) | .class')
+        echo "PTLA $app: opens within $((waited + 5)) s, window of: $class"
     else
         problem "$app does not open"
         find "$home/.cache" "$home/.config" -newer "$entry" -name '*.log' -path '*[Cc]laude*' -exec tail -n 25 {} +
@@ -675,12 +790,21 @@ sleep 40
 desk clients | grep -qi 'bazaar' || problem "Bazaar does not open"
 echo "BOOTCHECK SCREEN bazaar"
 sleep 20
+}
+part=$(systemd-creds --system cat avola.bootcheck)
+echo "BOOTCHECK PART $part"
+case $part in
+    desktop) desktop_part ;;
+    programs) programs_part ;;
+    *) problem "unknown part: $part" ;;
+esac
 echo "--- shell log after the tests"
 late=$(find "/run/user/$uid/quickshell" -name '*.log' -type f -exec cat {} + 2>/dev/null)
 echo "$late" | tail -n 40
 grep "rest: " <<<"$late"
 grep -E 'ERROR|TypeError|ReferenceError' <<<"$late" | sort | uniq -c | sort -rn | head -n 20
 grep -qE 'ERROR|TypeError|ReferenceError' <<<"$late" && problem "the shell reports errors after the tests"
+if [[ $part == programs ]]; then
 # The second person logs in and gets a desktop of their own.
 rm -f /etc/sddm.conf.d/99-bootcheck.conf
 systemctl restart display-manager.service
@@ -691,8 +815,10 @@ systemctl restart display-manager.service
 sleep 60
 pgrep -u anna -x quickshell >/dev/null || problem "the second person gets no desktop"
 picture second-desktop 20
+fi
 cat /etc/os-release
 
+trap - EXIT
 if [[ $ok == 1 ]]; then
     echo "BOOTCHECK RESULT OK"
 else

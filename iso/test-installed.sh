@@ -1,0 +1,39 @@
+#!/usr/bin/bash
+# Handed to the virtual machine by the test: the first start of the installed system.
+exec > /dev/ttyS0 2>&1
+set -uo pipefail
+ok=1
+problem() { echo "ISOTEST PROBLEM: $*"; ok=0; }
+echo "ISOTEST start"
+state=$(timeout 600 systemctl is-system-running --wait)
+echo "system state: $state"
+systemctl --failed --no-pager --plain
+for unit in $(systemctl --failed --no-legend --plain | cut -d' ' -f1); do
+    echo "--- $unit"; journalctl -b -u "$unit" --no-pager -o short-precise | tail -n 15
+done
+systemctl is-active -q tuned-ppd || problem "the power profiles do not work"
+echo "--- wrong security labels in /var"
+restorecon -RFnv -e /var/home -e /var/lib/flatpak -e /var/lib/containers /var 2>&1 | tail -n 20
+[[ $state == running ]] || problem "something did not start"
+mokutil --sb-state
+grep -E '^(PRETTY_NAME|VARIANT_ID)=' /etc/os-release
+grep -q '^VARIANT_ID=starhaven' /etc/os-release || problem "this is not Avola Starhaven"
+[[ ! -e /usr/share/avola/live ]] || problem "parts of the live system were installed"
+! id liveuser 2>/dev/null || problem "the live user was installed"
+[[ $(readlink -e /etc/localtime) == */Europe/Vienna ]] || problem "the time zone is wrong"
+localectl status
+bootc status
+bootc status | grep -q "$(cat "$CREDENTIALS_DIRECTORY/avola.target")" || problem "updates would not come from our address"
+getenforce | grep -q Enforcing || problem "SELinux is not on"
+efibootmgr | grep -q 'Avola Starhaven' || problem "the computer's start menu does not show our name"
+sleep 30
+echo "ISOTEST SCREEN installed-login"
+sleep 15
+echo "ISOTEST TYPE login"
+sleep 60
+pgrep -u test -x Hyprland >/dev/null || problem "the new person cannot log in"
+pgrep -u test -x quickshell >/dev/null || problem "the new person gets no desktop"
+echo "ISOTEST SCREEN installed-desktop"
+sleep 15
+if [[ $ok == 1 ]]; then echo "ISOTEST INSTALLED OK"; else journalctl -b --no-pager -p err | tail -n 60; fi
+systemctl poweroff

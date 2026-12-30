@@ -1,0 +1,69 @@
+#!/usr/bin/bash
+# Handed to the virtual machine by the test, it is not on the stick. Looks at the live
+# system, then installs onto the empty disk without anybody at the keyboard.
+exec > /dev/ttyS0 2>&1
+set -uo pipefail
+ok=1
+problem() { echo "ISOTEST PROBLEM: $*"; ok=0; }
+picture() { echo "ISOTEST SCREEN $1"; sleep 15; }
+echo "ISOTEST start"
+timeout 300 systemctl is-system-running --wait
+systemctl --failed --no-pager --plain
+mokutil --sb-state | grep -q 'SecureBoot enabled' || problem "Secure Boot is off in this test"
+podman image exists localhost/avola-install:latest || problem "the image to install is not on the stick"
+curl -s -m 8 -o /dev/null https://ghcr.io && problem "this test should have no internet"
+for (( waited = 0; waited < 240; waited += 5 )); do
+    pgrep -u liveuser -f anaconda-webui >/dev/null && pgrep -u liveuser firefox >/dev/null && break
+    sleep 5
+done
+sleep 45
+picture live
+pgrep -u liveuser -x Hyprland >/dev/null || problem "the live desktop did not start"
+pgrep -u liveuser -x quickshell >/dev/null || problem "the live desktop has no shell"
+pgrep -x ptla >/dev/null && problem "PTLA-portal opens in the live system"
+uid=$(id -u liveuser)
+instance=$(ls "/run/user/$uid/hypr" | head -n 1)
+windows=$(runuser -u liveuser -- env XDG_RUNTIME_DIR="/run/user/$uid" HYPRLAND_INSTANCE_SIGNATURE="$instance" hyprctl clients)
+echo "$windows" | grep -E 'class:|title:'
+grep -qiE 'class: .*(firefox|anaconda|liveinst)' <<<"$windows" || problem "the installer's window did not open"
+# A person creates the first user here, so that page must not be hidden.
+grep -q 'hidden_webui_pages' /run/anaconda/anaconda.conf || problem "the installer's settings cannot be read"
+grep -A6 '^hidden_webui_pages' /run/anaconda/anaconda.conf | grep -q 'accounts' && problem "the installer hides the page for the first user"
+[[ $ok == 1 ]] || { journalctl -b --no-pager | grep -iE 'anaconda|liveinst|cockpit|webui|pkexec|avola' | tail -n 60; tail -n 40 /tmp/anaconda.log; }
+
+# Only one installer may run: close the one with the window.
+pkill -f webui-desktop; pkill -u liveuser firefox; pkill -f 'bin/anaconda'
+sleep 10
+pkill -KILL -f 'bin/anaconda|pyanaconda'
+rm -f /run/user/0/anaconda.pid /var/run/anaconda.pid
+# The answers a person gives in the window; the rest is the stick's own.
+cat > /tmp/test.ks <<'KS'
+lang en_US.UTF-8
+keyboard --xlayouts=de
+timezone Europe/Vienna --utc
+ignoredisk --only-use=vda
+zerombr
+clearpart --all --initlabel --disklabel=gpt
+autopart --type=btrfs --noswap
+rootpw --lock
+user --name=test --password=test --plaintext --groups=wheel
+%include /usr/share/avola/installer/install.ks
+KS
+# With answers from a file the installer restarts the computer at its end. Here the test goes on.
+systemctl mask --runtime reboot.target
+SECONDS=0
+if LANG=en_US.UTF-8 timeout 3000 anaconda --cmdline --kickstart=/tmp/test.ks > /tmp/test-install.log 2>&1; then
+    echo "installed in $((SECONDS / 60)) minutes"
+else
+    problem "the installation failed after $((SECONDS / 60)) minutes"
+fi
+tail -n 15 /tmp/test-install.log
+if [[ $ok == 1 ]]; then
+    echo "ISOTEST LIVE OK"
+else
+    for file in /tmp/anaconda.log /tmp/program.log /tmp/packaging.log /tmp/storage.log /tmp/avola-*.log; do
+        echo "### $file"; tail -n 40 "$file"
+    done
+fi
+sync
+systemctl poweroff

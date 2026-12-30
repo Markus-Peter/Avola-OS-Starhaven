@@ -1,0 +1,6 @@
+#!/usr/bin/bash
+# Live system only: the user who is logged in from the stick.
+set -euo pipefail
+id liveuser >/dev/null 2>&1 && exit 0
+useradd --create-home --groups wheel --comment "Avola Starhaven" liveuser
+passwd -d liveuser

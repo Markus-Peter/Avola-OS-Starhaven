@@ -1,0 +1,8 @@
+#!/usr/bin/bash
+# Live system only: opens the installer. The screen stays on and unlocked meanwhile.
+shell() { quickshell ipc -p /usr/share/avola/shell call settings set "$1" 0; }
+for _ in {1..20}; do
+    shell lockAfter && shell sleepAfter && break
+    sleep 1
+done
+exec liveinst

@@ -114,11 +114,21 @@ if [[ -n $(ls -A /var/opt) ]]; then
     done
     semanage fcontext -a -e /opt /usr/lib/opt
 fi
-for top in /var/lib/libvirt /var/cache/libvirt /var/log/libvirt /var/lib/swtpm-localca /var/log/swtpm; do
-    if [[ -d $top ]]; then
-        find "$top" -type d -printf 'd %p %m %u %g -\n'
-    fi
-done > /usr/lib/tmpfiles.d/avola-libvirt.conf
+# The installer and updates leave /var out, so every folder the programs brought along gets a rule.
+# Otherwise a program makes its own at the first start, with a wrong security label (tuned: no power
+# profiles). Left out: what others look after, and leftovers of the build.
+awk '$1 !~ /^#/ { sub(/\/$/, "", $2); print $2 }' /usr/lib/tmpfiles.d/*.conf | sort -u > /tmp/known-folders
+find /var -xdev -mindepth 2 \( -path /var/home -o -path /var/roothome -o -path /var/opt -o -path /var/tmp \
+        -o -path /var/lib/flatpak -o -path /var/lib/dnf -o -path /var/lib/containers \
+        -o -path /var/cache/libdnf5 -o -path /var/cache/dnf -o -path /var/cache/ldconfig \) -prune \
+    -o -type d -printf '%p %m %u %g\n' \
+    | awk 'NR == FNR { known[$1]; next } !($1 in known) { print "d", $1, $2, $3, $4, "-" }' /tmp/known-folders - \
+    | sort > /usr/lib/tmpfiles.d/zz-avola-folders.conf
+cat /usr/lib/tmpfiles.d/zz-avola-folders.conf
+! grep -vE '^d /var/[^ ]+ [0-7]{3,4} [^ ]+ [^ ]+ -$' /usr/lib/tmpfiles.d/zz-avola-folders.conf || fail "a rule for a folder in /var is not valid"
+for folder in /var/log/tuned /var/lib/libvirt/images; do
+    grep -qE "^d $folder " /usr/lib/tmpfiles.d/*.conf || fail "$folder would be missing after installing"
+done
 # Fedora Atomic has links for these; a rule for them only fails at boot.
 sed -i -E 's@^([A-Za-z]+[!+^=~-]*[[:space:]]+/(home|srv|root)/?[[:space:]].*)@# \1@' /usr/lib/tmpfiles.d/*.conf
 
@@ -136,4 +146,4 @@ done
 python3 -I -c 'from gi.repository import Gio, GLib' || fail "PLUG's command cannot start"
 rpm -qa --qf '%{NAME}\n' > /tmp/names
 ! grep -E '^(plasma-|kwin|rocm|hip-|steam|incus|clamav|podman-docker)' /tmp/names || fail "these must not be in the image"
-rm -rf "$home" /tmp/files /tmp/ptla.json /tmp/thumbnailers /tmp/names
+rm -rf "$home" /tmp/files /tmp/ptla.json /tmp/thumbnailers /tmp/names /tmp/known-folders
