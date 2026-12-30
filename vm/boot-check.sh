@@ -461,7 +461,9 @@ shell panel toggle menu
 for word in user wifi update browser touchpad night printer screenshot install shut bluetooth; do
     shell menu type "$word"
     sleep 1
-    [[ -n $(shell menu first) ]] || problem "the menu finds nothing for $word"
+    found=$(shell menu first)
+    echo "menu: $word finds $found"
+    [[ -n $found && $found != Apps ]] || problem "the menu finds nothing for $word"
 done
 shell panel toggle menu
 # Completely square, then round again.
@@ -494,7 +496,8 @@ sleep 4
 shell system zone Asia/Tokyo
 sleep 5
 desk layers | grep -q 'avola-password' || problem "the time zone does not ask for the password"
-picture ask-zone 20
+# Longer than the 25 seconds after which timedatectl itself gives up.
+picture ask-zone 35
 echo "BOOTCHECK TYPE zone"
 sleep 15
 echo "time zone: $(shell system said), $(readlink /etc/localtime), $(shell system time), $(TZ=Asia/Tokyo date +%H:%M)"
@@ -517,6 +520,15 @@ id -nG anna | grep -qw wheel && problem "a normal user became an administrator"
 helper=/usr/libexec/avola-admin
 "$helper" add ben "Ben Test" admin <<<"starhaven-ben" || problem "an administrator cannot be made"
 id -nG ben | grep -qw wheel || problem "the new administrator has no rights"
+"$helper" host avola-test && [[ $(hostnamectl hostname) == avola-test ]] || problem "the computer's name does not change"
+"$helper" host starhaven
+"$helper" internet-time off && [[ $(timedatectl show -P NTP) == no ]] || problem "the internet time cannot be switched off"
+right=$(date +%s) since=$SECONDS later=$(date -d '+2 hours' '+%F %H')
+"$helper" clock "$later:30:00" && [[ $(date '+%F %H') == "$later" ]] || problem "the time cannot be set"
+date -s "@$(( right + SECONDS - since ))" >/dev/null
+hwclock --systohc 2>/dev/null
+"$helper" internet-time on || problem "the internet time cannot be switched on"
+"$helper" zone Mars/Base && problem "a time zone that does not exist is accepted"
 "$helper" remove ben delete || problem "a user cannot be removed"
 id ben >/dev/null 2>&1 && problem "the removed user is still there"
 [[ ! -e /var/home/ben ]] || problem "the removed user's files are still there"
@@ -631,7 +643,9 @@ echo "BOOTCHECK SCREEN tool"
 sleep 20
 desk dispatch "hl.dsp.window.close()"
 # Each home app has to open a window of its own.
-windows() { desk clients -j | grep -c '"address"'; }
+# (A window that closes late must not hide a new one, so the windows are compared one by one.)
+windows() { desk clients -j | grep -o '"address": "[^"]*"' | sort; }
+new_window() { [[ -n $(comm -13 <(echo "$before") <(windows)) ]]; }
 for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail proton-authenticator; do
     entry="$home/.local/share/applications/avola-$app.desktop"
     [[ -f $entry ]] || continue
@@ -639,9 +653,9 @@ for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail pr
     shell launcher start "avola-$app"
     for (( waited = 0; waited < 60; waited += 5 )); do
         sleep 5
-        (( $(windows) > before )) && break
+        new_window && break
     done
-    if (( $(windows) > before )); then
+    if new_window; then
         echo "PTLA $app: opens after about $waited s"
     else
         problem "$app does not open"
@@ -665,6 +679,7 @@ echo "--- shell log after the tests"
 late=$(find "/run/user/$uid/quickshell" -name '*.log' -type f -exec cat {} + 2>/dev/null)
 echo "$late" | tail -n 40
 grep "rest: " <<<"$late"
+grep -E 'ERROR|TypeError|ReferenceError' <<<"$late" | sort | uniq -c | sort -rn | head -n 20
 grep -qE 'ERROR|TypeError|ReferenceError' <<<"$late" && problem "the shell reports errors after the tests"
 # The second person logs in and gets a desktop of their own.
 rm -f /etc/sddm.conf.d/99-bootcheck.conf

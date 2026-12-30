@@ -19,6 +19,12 @@ if grep -A3 '\[syntax' /tmp/lint; then
     exit 1
 fi
 
+# Newer JavaScript that Qt's engine does not know: it fails only when the line runs.
+if grep -nE '\.(flatMap|flat|fromEntries|replaceAll|trimStart|trimEnd|findLast|matchAll|toSorted)\(' /tmp/shell/shell/*.qml; then
+    echo "BUILD CHECK FAILED: the shell uses functions Qt does not have" >&2
+    exit 1
+fi
+
 # The shell, without its repository files.
 mkdir -p /out/usr/share/avola/themes /out/usr/share/sounds /out/usr/share/sddm/themes/avola-supernova
 cp -r /tmp/shell/shell /out/usr/share/avola/shell

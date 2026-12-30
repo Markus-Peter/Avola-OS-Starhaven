@@ -8,6 +8,10 @@ through the input, never as an argument.
   avola-admin password <login>                          password on the input
   avola-admin remove <login> keep|delete                keep or delete the files
   avola-admin keyboard <layout>                         for the login screen, "de" or "de:nodeadkeys"
+  avola-admin zone Europe/Vienna
+  avola-admin internet-time on|off
+  avola-admin clock "2027-01-31 18:30:00"
+  avola-admin host <computer name>
 """
 import grp
 import os
@@ -126,7 +130,33 @@ def keyboard(layout):
     WESTON.write_text("\n".join(lines) + "\n")
 
 
-ACTIONS = {"add": (add, 3), "password": (password, 1), "remove": (remove, 2), "keyboard": (keyboard, 1)}
+def zone(name):
+    known = subprocess.run(["timedatectl", "list-timezones"], capture_output=True, text=True, check=False).stdout.split()
+    if name not in known:
+        stop("This time zone is not known.")
+    run("timedatectl", "set-timezone", name)
+
+
+def internet_time(state):
+    if state not in ("on", "off"):
+        stop("Say on or off.")
+    run("timedatectl", "set-ntp", "true" if state == "on" else "false")
+
+
+def clock(when):
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", when):
+        stop("Write the time like 2027-01-31 18:30.")
+    run("timedatectl", "set-time", when)
+
+
+def host(name):
+    if not re.fullmatch(r"[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", name):
+        stop("Only letters, numbers and hyphens.")
+    run("hostnamectl", "set-hostname", name)
+
+
+ACTIONS = {"zone": (zone, 1), "internet-time": (internet_time, 1), "clock": (clock, 1), "host": (host, 1),
+           "add": (add, 3), "password": (password, 1), "remove": (remove, 2), "keyboard": (keyboard, 1)}
 os.environ["PATH"] = "/usr/sbin:/usr/bin"
 os.environ["LC_ALL"] = "C.UTF-8"
 if len(sys.argv) < 2 or sys.argv[1] not in ACTIONS or len(sys.argv) - 2 != ACTIONS[sys.argv[1]][1]:
