@@ -66,14 +66,13 @@ install -Dm644 "$entry" /etc/skel/.config/autostart/avola-install.desktop
 # PTLA-portal's welcome belongs to the installed system.
 install -Dm644 /dev/null /etc/skel/.local/state/avola/ptla-startup.off
 
-# The words below the first user's password. The page is packed, so it is opened, changed and packed again.
+# The words below the first user's password (the disk's needs 6 characters and keeps its own).
+# The page is packed, so it is opened, changed and packed again.
 page=/usr/share/cockpit/anaconda-webui/index.js
-old='Leave both passphrase fields empty to use an empty password.'
-new='Three characters are enough. With great power comes great responsibility.'
+new='. With great power comes great responsibility.'
 if [[ -f $page.gz ]]; then gunzip "$page.gz"; fi
-[[ $(grep -c "$old" "$page") -ge 1 ]]
-sed -i "s/$old/$new/g" "$page"
-grep -q "$new" "$page"
+sed -i -E 's/\("Must be at least \$0 characters"\),([A-Za-z_$]+)\["min-length"\]\.v\)/&+(\1["min-length"].v<6?"'"$new"'":"")/' "$page"
+[[ $(grep -o "$new" "$page" | wc -l) == 1 ]]
 gzip -9n "$page"
 
 # The installer's window in Supernova's colours.
