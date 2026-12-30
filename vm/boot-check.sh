@@ -560,10 +560,10 @@ picture menu-found
 shell menu enter
 sleep 3
 [[ $(shell menu opened) == "settings system time" ]] || problem "the menu does not lead to the time zone: $(shell menu opened)"
-for part in time users keyboard pointer programs night start about; do
-    shell system part "$part"
+for page in time users keyboard pointer programs night start about; do
+    shell system part "$page"
     sleep 4
-    picture "system-$part"
+    picture "system-$page"
 done
 shell panel toggle settings
 # Every word of the plan finds something.
