@@ -85,7 +85,7 @@ systemctl enable bootc-image-switcher-expire.timer
 gtk-update-icon-cache -q -f /usr/share/icons/hicolor || true
 
 # --- Services -------------------------------------------------------------------------
-chmod 0755 /usr/bin/avola-* /usr/bin/brew /usr/bin/dropbox /usr/bin/voxtype /usr/libexec/avola-{flathub,groups,voxtype-daemon,dropbox-places,dropbox-download}
+chmod 0755 /usr/bin/avola-* /usr/bin/brew /usr/bin/dropbox /usr/bin/voxtype /usr/libexec/avola-{admin,flathub,groups,voxtype-daemon,dropbox-places,dropbox-download}
 systemctl enable tailscaled.service docker.socket avola-groups.service avola-fstab-reload.service avola-flathub.timer
 for name in virtqemud virtnetworkd virtstoraged virtnodedevd virtsecretd virtinterfaced virtnwfilterd virtproxyd virtlogd virtlockd; do
     if [[ -e /usr/lib/systemd/system/$name.socket ]]; then

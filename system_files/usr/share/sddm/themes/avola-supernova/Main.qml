@@ -78,6 +78,40 @@ Rectangle {
             Timer { running: true; repeat: true; interval: 5000; onTriggered: clock.tick() }
         }
         Text { text: "Avola Starhaven"; color: root.accent; font.pixelSize: 18 }
+        // More than one person: click your name.
+        Flow {
+            width: 320
+            spacing: 8
+            visible: people.count > 1
+            Repeater {
+                id: people
+                model: userModel
+                Rectangle {
+                    id: person
+                    required property string name
+                    required property string realName
+                    width: who.width + 26
+                    height: 32
+                    radius: 16
+                    color: user.text === name ? root.accent : "#d91c1c1f"
+                    Text {
+                        id: who
+                        anchors.centerIn: parent
+                        text: person.realName || person.name
+                        textFormat: Text.PlainText
+                        color: user.text === person.name ? "#0a0a0a" : root.ink
+                        font.pixelSize: 13
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            user.text = person.name;
+                            password.input.forceActiveFocus();
+                        }
+                    }
+                }
+            }
+        }
         Box {
             id: user
             hint: "User name"

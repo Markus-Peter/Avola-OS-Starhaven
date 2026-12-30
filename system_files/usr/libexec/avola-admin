@@ -1,0 +1,134 @@
+#!/usr/bin/python3 -I
+"""Changes for the whole computer from Avola settings, page "System".
+
+Started through pkexec, so an administrator's password was given. Passwords come in
+through the input, never as an argument.
+
+  avola-admin add <login> <full name> normal|admin      password on the input
+  avola-admin password <login>                          password on the input
+  avola-admin remove <login> keep|delete                keep or delete the files
+  avola-admin keyboard <layout>                         for the login screen, "de" or "de:nodeadkeys"
+"""
+import grp
+import os
+import pwd
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+WESTON = Path("/etc/sddm/avola-weston.ini")
+RULES = Path("/usr/share/X11/xkb/rules/base.lst")
+
+
+def stop(text):
+    sys.exit(text)
+
+
+def run(*command, text=None):
+    done = subprocess.run(command, input=text, capture_output=True, text=True, check=False)
+    if done.returncode:
+        lines = (done.stderr or done.stdout).strip().splitlines()
+        stop(lines[-1] if lines else f"{command[0]} did not work.")
+
+
+def person(login):
+    try:
+        user = pwd.getpwnam(login)
+    except KeyError:
+        stop("There is no such user.")
+    if not 1000 <= user.pw_uid < 60000:
+        stop("This is not a person's account.")
+    return user
+
+
+def admins():
+    people = {u.pw_name for u in pwd.getpwall() if 1000 <= u.pw_uid < 60000}
+    return people & set(grp.getgrnam("wheel").gr_mem)
+
+
+def new_password():
+    password = sys.stdin.readline().rstrip("\n")
+    if len(password) < 8:
+        stop("The password needs at least 8 characters.")
+    return password
+
+
+def own_group(name):
+    """A group can exist only in the image's /usr/lib/group. Members need a line in /etc."""
+    lines = Path("/etc/group").read_text().splitlines()
+    if not any(line.startswith(name + ":") for line in lines):
+        with open("/etc/group", "a") as file:
+            file.write(f"{name}:x:{grp.getgrnam(name).gr_gid}:\n")
+
+
+def add(login, name, kind):
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}", login):
+        stop("Login name: small letters and numbers, beginning with a letter.")
+    if re.search(r"[:,\n]", name) or kind not in ("normal", "admin"):
+        stop("The name must not contain a colon or a comma.")
+    try:
+        pwd.getpwnam(login)
+        stop("This login name is already taken.")
+    except KeyError:
+        pass
+    if Path("/var/home", login).exists():
+        stop(f"There are still files of an earlier user in /var/home/{login}. Choose another login name.")
+    password = new_password()
+    run("useradd", "--create-home", "--shell", "/bin/bash", "--comment", name, login)
+    try:
+        run("chpasswd", text=f"{login}:{password}\n")
+        if kind == "admin":
+            own_group("wheel")
+            run("usermod", "--append", "--groups", "wheel", login)
+            run("/usr/libexec/avola-groups")
+    except SystemExit:
+        # Half a user helps nobody.
+        subprocess.run(["userdel", "--remove", login], capture_output=True, check=False)
+        raise
+
+
+def password(login):
+    person(login)
+    run("chpasswd", text=f"{login}:{new_password()}\n")
+
+
+def remove(login, files):
+    user = person(login)
+    if files not in ("keep", "delete"):
+        stop("Say keep or delete.")
+    if str(user.pw_uid) == os.environ.get("PKEXEC_UID"):
+        stop("You cannot remove yourself.")
+    if admins() == {login}:
+        stop("This is the last administrator.")
+    if subprocess.run(["pgrep", "--uid", str(user.pw_uid)], capture_output=True, check=False).returncode == 0:
+        stop(f"{login} is still logged in. Log out there first.")
+    run("userdel", *(["--remove"] if files == "delete" else []), login)
+
+
+def keyboard(layout):
+    code, _, variant = layout.partition(":")
+    known, part = set(), ""
+    for line in RULES.read_text().splitlines():
+        if line.startswith("!"):
+            part = line[1:].strip()
+        elif part == "layout" and line.strip():
+            known.add(line.split()[0])
+        elif part == "variant" and ":" in line:
+            name, rest = line.split(None, 1)
+            known.add(f"{rest.split(':')[0].strip()}:{name}")
+    if layout not in known:
+        stop("This layout is not known.")
+    run("localectl", "set-x11-keymap", code, "", variant)
+    lines = [line for line in WESTON.read_text().splitlines() if not re.match(r"keymap_(layout|variant)=", line)]
+    at = lines.index("[keyboard]") + 1
+    lines[at:at] = [f"keymap_layout={code}"] + ([f"keymap_variant={variant}"] if variant else [])
+    WESTON.write_text("\n".join(lines) + "\n")
+
+
+ACTIONS = {"add": (add, 3), "password": (password, 1), "remove": (remove, 2), "keyboard": (keyboard, 1)}
+os.environ["PATH"] = "/usr/sbin:/usr/bin"
+os.environ["LC_ALL"] = "C.UTF-8"
+if len(sys.argv) < 2 or sys.argv[1] not in ACTIONS or len(sys.argv) - 2 != ACTIONS[sys.argv[1]][1]:
+    stop(__doc__)
+ACTIONS[sys.argv[1]][0](*sys.argv[2:])

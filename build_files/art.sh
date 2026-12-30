@@ -2,7 +2,7 @@
 # Runs in a throwaway build stage. Everything under /out goes into the image.
 set -euo pipefail
 
-dnf -y install --setopt=install_weak_deps=False qt6-qtshadertools ImageMagick
+dnf -y install --setopt=install_weak_deps=False qt6-qtshadertools qt6-qtdeclarative-devel ImageMagick
 
 fetch() {   # <repository> <commit> <folder>
     mkdir -p "$3"
@@ -10,6 +10,14 @@ fetch() {   # <repository> <commit> <folder>
 }
 fetch Avola-OS-Starhaven-Shell "${SHELL_COMMIT}" /tmp/shell
 fetch Avola-Starhaven-Themes "${THEMES_COMMIT}" /tmp/themes
+
+# A typing mistake in the shell stops here, not after an hour in the test.
+# (qmllint does not know Quickshell; only its word on the grammar counts.)
+/usr/lib64/qt6/bin/qmllint /tmp/shell/shell/*.qml > /tmp/lint 2>&1 || true
+if grep -A3 '\[syntax' /tmp/lint; then
+    echo "BUILD CHECK FAILED: the shell has syntax errors" >&2
+    exit 1
+fi
 
 # The shell, without its repository files.
 mkdir -p /out/usr/share/avola/themes /out/usr/share/sounds /out/usr/share/sddm/themes/avola-supernova

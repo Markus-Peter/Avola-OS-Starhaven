@@ -116,19 +116,22 @@ jobs:
           monitor() { echo "$1" | sudo socat - "unix-connect:$PWD/monitor.sock" >/dev/null; }
           done_marks=""
           while kill -0 "$qemu" 2>/dev/null; do
-            for name in login welcome desktop launcher lock window shot settings keys network tab-bars tab-glow tab-power tab-layout tab-look plug plug-app plug-window slide ptla bars light light-settings screens keep password panels floating tiled dock shadow halo bottom-settings bottom saver code tool assistant bazaar; do
-              [[ $done_marks == *" $name"* ]] && continue
-              if sudo grep -q "BOOTCHECK SCREEN $name" serial.log 2>/dev/null; then
+            for name in login welcome desktop launcher lock window shot settings keys network tab-bars tab-glow tab-power tab-layout tab-look plug plug-app plug-window slide ptla bars light light-settings screens keep password panels floating tiled dock shadow halo bottom-settings bottom saver menu menu-found menu-square menu-logo menu-logo-bottom system-time system-users system-keyboard system-pointer system-programs system-night system-start system-about system-square night ask-zone ask-user second-login second-desktop code tool assistant bazaar; do
+              [[ "$done_marks " == *" $name "* ]] && continue
+              if sudo grep -q "BOOTCHECK SCREEN $name[[:space:]]*$" serial.log 2>/dev/null; then
                 sleep 5
                 monitor "screendump $PWD/screen-$name.png -f png"
                 done_marks+=" $name"
               fi
             done
-            if [[ $done_marks != *" typed"* ]] && sudo grep -q 'BOOTCHECK TYPE' serial.log 2>/dev/null; then
-              sleep 3
-              for key in t e s t ret; do monitor "sendkey $key"; sleep 0.3; done
-              done_marks+=" typed"
-            fi
+            for name in lock zone user; do
+              [[ $done_marks == *" typed-$name"* ]] && continue
+              if sudo grep -q "BOOTCHECK TYPE $name" serial.log 2>/dev/null; then
+                sleep 3
+                for key in t e s t ret; do monitor "sendkey $key"; sleep 0.3; done
+                done_marks+=" typed-$name"
+              fi
+            done
             sleep 3
           done
           wait "$qemu" || status=$?

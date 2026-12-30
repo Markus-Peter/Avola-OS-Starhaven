@@ -97,7 +97,7 @@ sleep 5
 [[ $(shell lock locked) == true ]] || problem "the screen did not lock"
 echo "BOOTCHECK SCREEN lock"
 sleep 20
-echo "BOOTCHECK TYPE"
+echo "BOOTCHECK TYPE lock"
 sleep 30
 [[ $(shell lock locked) == false ]] || problem "the password did not unlock the screen"
 # No lock or sleep for the rest of the test.
@@ -436,6 +436,150 @@ sleep 8
 desk dispatch "hl.dsp.window.move({ workspace = 'special:minimized', follow = false })"
 sleep 3
 desk clients -j | grep -q 'special:minimized' || problem "a window cannot be minimized"
+# --- The Avola menu and the page "System" ---
+picture() { echo "BOOTCHECK SCREEN $1"; sleep "${2:-15}"; }
+pkill -x kitty
+shell panel toggle menu
+sleep 3
+desk layers | grep -q 'avola-popup' || problem "the Avola menu does not open"
+picture menu
+shell menu type "zone"
+sleep 1
+[[ $(shell menu first) == "Date and time" ]] || problem "the menu does not find the time zone: $(shell menu first)"
+picture menu-found
+shell menu enter
+sleep 3
+[[ $(shell menu opened) == "settings system time" ]] || problem "the menu does not lead to the time zone: $(shell menu opened)"
+for part in time users keyboard pointer programs night start about; do
+    shell system part "$part"
+    sleep 4
+    picture "system-$part"
+done
+shell panel toggle settings
+# Every word of the plan finds something.
+shell panel toggle menu
+for word in user wifi update browser touchpad night printer screenshot install shut bluetooth; do
+    shell menu type "$word"
+    sleep 1
+    [[ -n $(shell menu first) ]] || problem "the menu finds nothing for $word"
+done
+shell panel toggle menu
+# Completely square, then round again.
+shell settings set roundness 0
+sleep 2
+shell panel toggle menu
+sleep 3
+picture menu-square
+shell panel toggle menu
+shell system part users
+shell panel toggle settings
+sleep 4
+picture system-square
+shell panel toggle settings
+shell settings set roundness 100
+# A click on the logo, with the bar at the top and with the panel at the bottom.
+shell menu logo
+sleep 3
+picture menu-logo
+shell panel toggle menu
+shell settings set arrangement '"bottom"'
+sleep 5
+shell menu logo
+sleep 3
+picture menu-logo-bottom
+shell panel toggle menu
+shell settings set arrangement '"top"'
+sleep 4
+# The time zone, with the password window.
+shell system zone Asia/Tokyo
+sleep 5
+desk layers | grep -q 'avola-password' || problem "the time zone does not ask for the password"
+picture ask-zone 20
+echo "BOOTCHECK TYPE zone"
+sleep 15
+echo "time zone: $(shell system said), $(readlink /etc/localtime), $(shell system time), $(TZ=Asia/Tokyo date +%H:%M)"
+[[ $(readlink /etc/localtime) == *Asia/Tokyo ]] || problem "the time zone does not change"
+[[ $(shell system time) == "$(TZ=Asia/Tokyo date +%H:%M)" ]] || [[ $(shell system time) == "$(TZ=Asia/Tokyo date +%H:%M)" ]] \
+    || problem "the shell keeps the old time zone"
+timedatectl set-timezone Europe/Vienna
+# A second person: made with the password window, and the password works.
+shell system newUser anna false
+sleep 5
+desk layers | grep -q 'avola-password' || problem "a new user does not ask for the password"
+picture ask-user 20
+echo "BOOTCHECK TYPE user"
+sleep 20
+echo "new user: $(shell system said), $(id anna 2>&1)"
+[[ $(shell system said) == ok ]] || problem "a new user cannot be made: $(shell system said)"
+[[ $(runuser -u test -- su anna -c 'id -un' <<<"starhaven-anna" 2>/dev/null) == anna ]] || problem "the new user's password does not work"
+id -nG anna | grep -qw wheel && problem "a normal user became an administrator"
+# The rules of the helper.
+helper=/usr/libexec/avola-admin
+"$helper" add ben "Ben Test" admin <<<"starhaven-ben" || problem "an administrator cannot be made"
+id -nG ben | grep -qw wheel || problem "the new administrator has no rights"
+"$helper" remove ben delete || problem "a user cannot be removed"
+id ben >/dev/null 2>&1 && problem "the removed user is still there"
+[[ ! -e /var/home/ben ]] || problem "the removed user's files are still there"
+"$helper" remove test keep && problem "the last administrator can be removed"
+"$helper" add root2 "x" normal <<<"short" && problem "a short password is accepted"
+"$helper" add "Bad Name" "x" normal <<<"starhaven-bad" && problem "a bad login name is accepted"
+# Your own password, with the old one.
+printf 'test\nWarp-Lantern-2027\nWarp-Lantern-2027\n' | session env LC_ALL=C passwd || problem "your own password cannot be changed"
+[[ $(runuser -u anna -- su test -c 'id -un' <<<"Warp-Lantern-2027" 2>/dev/null) == test ]] || problem "your own new password does not work"
+echo test:test | chpasswd
+# Keyboard, mouse and touchpad.
+option() { desk getoption "$1" | head -n 1; }
+shell settings set kbSecond '"us"'
+shell settings set mouseSpeed 75
+shell settings set touchTap false
+sleep 3
+for name in input:kb_layout input:kb_options input:sensitivity input:touchpad:tap-to-click input:touchpad:natural_scroll; do
+    echo "$name: $(option "$name")"
+done
+[[ $(option input:kb_layout) == *de,us* ]] || problem "the second keyboard layout is not used"
+[[ $(option input:sensitivity) == *0.5* ]] || problem "the mouse speed does not change"
+[[ $(option input:touchpad:tap-to-click) =~ (false|:\ 0) ]] || problem "tap to click cannot be switched off"
+shell settings set kbSecond '""'
+shell settings set kbLayout '"de"'
+shell settings set mouseSpeed 50
+shell settings set touchTap true
+sleep 3
+[[ $(option input:kb_layout) != *us* ]] || problem "the second keyboard layout does not go away"
+"$helper" keyboard at || problem "the login screen's keyboard cannot be changed"
+grep -x 'keymap_layout=at' /etc/sddm/avola-weston.ini || problem "the login screen keeps its keyboard"
+"$helper" keyboard de
+"$helper" keyboard nonsense && problem "a keyboard that does not exist is accepted"
+# Night light.
+echo "sunrise and sunset: $(shell system night)"
+shell settings set night '"always"'
+shell settings set nightWarmth 80
+sleep 4
+option decoration:screen_shader
+[[ $(option decoration:screen_shader) == *avola-night-80* ]] || problem "the night light does not start"
+picture night
+shell settings set night '"off"'
+sleep 3
+[[ $(option decoration:screen_shader) != *avola-night* ]] || problem "the night light does not stop"
+# Default programs, programs at login, the terminal, a colour.
+info() { session env HOME="$home" XDG_CURRENT_DESKTOP=Hyprland python3 -B /usr/share/avola/shell/system.py "$@"; }
+info programs
+info program Text firefox.desktop >/dev/null 2>&1
+info program Terminal kitty.desktop | grep -q '"now": "kitty.desktop"' || problem "the terminal cannot be chosen"
+browser=$(info programs | python3 -I -c 'import json,sys; print(next(k["now"] for k in json.load(sys.stdin) if k["kind"] == "Browser"))')
+info program Browser "$browser" >/dev/null || problem "the browser cannot be chosen"
+grep -q "$browser" "$home/.config/mimeapps.list" || problem "the chosen browser is not kept"
+info start-add kitty | grep -q '"on": true' || problem "a program cannot be added to the login"
+info start-set kitty.desktop off | grep -q '"on": false' || problem "a program at login cannot be switched off"
+[[ $(info start-remove kitty.desktop) != *kitty* ]] || problem "a program at login cannot be removed"
+info about
+session env HOME="$home" bash /usr/share/avola/shell/default-terminal.sh >/dev/null 2>&1 &
+sleep 8
+desk clients | grep -q 'class: kitty' || problem "Super+Return would open no terminal"
+session avola-color "100,100 1x1" || problem "the colour picker fails"
+session wl-paste | grep -qE '^#[0-9a-f]{6}$' || problem "the colour picker copies no colour"
+errors=$(desk configerrors)
+[[ -z ${errors//[[:space:]]/} ]] || problem "the System page brings errors: $errors"
+pkill -x kitty
 # Both Claudes through PTLA-portal, as a person would: installed, found, opened.
 home=$(getent passwd test | cut -d: -f6)
 person() { session env HOME="$home" PATH="$home/.local/bin:/usr/bin" "$@"; }
@@ -520,6 +664,16 @@ late=$(find "/run/user/$uid/quickshell" -name '*.log' -type f -exec cat {} + 2>/
 echo "$late" | tail -n 40
 grep "rest: " <<<"$late"
 grep -qE 'ERROR|TypeError|ReferenceError' <<<"$late" && problem "the shell reports errors after the tests"
+# The second person logs in and gets a desktop of their own.
+rm -f /etc/sddm.conf.d/99-bootcheck.conf
+systemctl restart display-manager.service
+sleep 20
+picture second-login 20
+printf '[Autologin]\nUser=anna\nSession=hyprland.desktop\n' > /etc/sddm.conf.d/99-bootcheck.conf
+systemctl restart display-manager.service
+sleep 60
+pgrep -u anna -x quickshell >/dev/null || problem "the second person gets no desktop"
+picture second-desktop 20
 cat /etc/os-release
 
 if [[ $ok == 1 ]]; then

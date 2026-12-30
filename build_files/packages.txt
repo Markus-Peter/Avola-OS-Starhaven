@@ -13,6 +13,7 @@ libnotify
 xdg-terminal-exec
 xdg-desktop-portal-wlr
 switcheroo-control
+pciutils
 libappindicator-gtk3
 fastfetch
 # Colours of Qt programs
