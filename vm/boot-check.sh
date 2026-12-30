@@ -607,6 +607,8 @@ portal() {      # <app> [seconds]
     fi
 }
 install -d -o test -g test /home/linuxbrew
+# A person at the screen may install from Flathub; this script is not at the screen.
+timeout 900 flatpak install --system -y --noninteractive flathub it.mijorus.gearlever >/dev/null || problem "Gear Lever cannot be installed"
 person timeout 900 avola-brew setup | tail -n 3
 for app in claude-desktop visual-studio-code sublime-text chatgpt proton-pass proton-mail proton-authenticator \
     perplexity solidcraft gum tmux borgbackup; do
@@ -633,9 +635,8 @@ windows() { desk clients -j | grep -c '"address"'; }
 for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail proton-authenticator; do
     entry="$home/.local/share/applications/avola-$app.desktop"
     [[ -f $entry ]] || continue
-    command=$(sed -n 's/^Exec=//p' "$entry" | head -n 1 | sed 's/ %[a-zA-Z]//g')
     before=$(windows)
-    person setsid bash -c "exec $command" > "/tmp/$app.log" 2>&1 &
+    shell launcher start "avola-$app"
     for (( waited = 0; waited < 60; waited += 5 )); do
         sleep 5
         (( $(windows) > before )) && break
@@ -644,7 +645,8 @@ for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail pr
         echo "PTLA $app: opens after about $waited s"
     else
         problem "$app does not open"
-        tail -n 25 "/tmp/$app.log"
+        find "$home/.cache" "$home/.config" -newer "$entry" -name '*.log' -path '*[Cc]laude*' -exec tail -n 25 {} +
+        journalctl -b --no-pager --since -2min | grep -vE 'setroubleshoot|audit' | tail -n 40
     fi
     if [[ $app == claude-desktop ]]; then sleep 10; echo "BOOTCHECK SCREEN assistant"; sleep 20; fi
     pkill -f "$home/.local/share/avola/apps/$app/"
