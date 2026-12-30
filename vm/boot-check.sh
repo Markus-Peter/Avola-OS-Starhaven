@@ -441,7 +441,7 @@ desk dispatch "hl.dsp.window.move({ workspace = 'special:minimized', follow = fa
 sleep 3
 desk clients -j | grep -q 'special:minimized' || problem "a window cannot be minimized"
 # The clock's card: three world clocks in two styles, the pin, the reminder.
-shell settings set worldClocks '["New York|United States|40.71|-74.01|America/New_York","Tokyo|Japan|35.68|139.69|Asia/Tokyo","Sydney|Australia|-33.87|151.21|Australia/Sydney"]'
+shell settings city 'Sydney|Australia|-33.87|151.21|Australia/Sydney'
 session avola-remind 45 'Boot check: 100 % $HOME' || problem "a reminder cannot be set"
 shell panel toggle calendar
 sleep 5
@@ -472,7 +472,11 @@ shell panel toggle sound
 sleep 2
 [[ $(shell panel pinned calendar) == true ]] || problem "the clock's card does not stay pinned"
 desk layers | grep -q 'avola-popup' || problem "the pinned clock's card is gone"
+# Without the pin it is an ordinary card again: still open, closed by the next click.
 shell panel pin calendar false
+sleep 2
+[[ $(shell panel pinned calendar) == false ]] || problem "the pin does not come off"
+shell panel toggle calendar
 sleep 2
 desk layers | grep -q 'avola-popup' && problem "the clock's card does not close after the pin"
 # PULSE: the graphs, the details inside, the pin.
@@ -495,6 +499,7 @@ shell panel pin pulse true
 sleep 3
 desk layers | grep -q 'avola-popup' || problem "PULSE does not stay pinned"
 shell panel pin pulse false
+shell panel toggle pulse
 # Backgrounds: Bing's picture of the day, one own picture, a slideshow by name and shuffled.
 shell settings set wallpaper '"bing"'
 for (( waited = 0; waited < 60; waited += 5 )); do
@@ -744,7 +749,9 @@ sleep 20
 desk dispatch "hl.dsp.window.close()"
 # Each home app has to open a window of its own.
 # (A window that closes late must not hide a new one, so the windows are compared one by one.)
-windows() { desk clients -j | grep -o '"address": "[^"]*"' | sort; }
+# The question for a keyring password is not a window of the app. Only this test sees it:
+# without a typed password at the login the keyring stays closed.
+windows() { desk clients -j | jq -r '.[] | select(.class | test("^gcr-prompter$") | not) | .address' | sort; }
 new_window() { [[ -n $(comm -13 <(echo "$before") <(windows)) ]]; }
 for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail proton-authenticator; do
     entry="$home/.local/share/applications/avola-$app.desktop"
@@ -754,9 +761,10 @@ for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail pr
     for (( waited = 0; waited < 60; waited += 5 )); do
         sleep 5
         new_window && break
+        pkill -f gcr-prompter
     done
     if new_window; then
-        new=$(comm -13 <(echo "$before") <(windows) | grep -o '0x[0-9a-f]*' | head -n 1)
+        new=$(comm -13 <(echo "$before") <(windows) | head -n 1)
         class=$(desk clients -j | jq -r --arg a "$new" '.[] | select(.address == $a) | .class')
         echo "PTLA $app: opens within $((waited + 5)) s, window of: $class"
     else
