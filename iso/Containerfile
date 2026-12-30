@@ -1,0 +1,16 @@
+# The live system on the installer stick: the finished image plus Fedora's installer.
+# Only used inside the ISO; the installed system is the image itself, without these parts.
+# The build folder holds the image once more as image.oci (see build.yml).
+ARG BASE
+FROM ${BASE}
+ARG TARGET
+COPY live/ /tmp/live/
+COPY build-live.sh /tmp/build-live.sh
+RUN TARGET="${TARGET}" bash /tmp/build-live.sh && rm -rf /tmp/live /tmp/build-live.sh
+
+# The image that gets installed lies unpacked in the stick's container storage. Its files are
+# the same as the live system's, and the compressed file system keeps equal files only once.
+RUN --mount=type=bind,source=image.oci,target=/run/image.oci \
+    skopeo copy -q oci-archive:/run/image.oci containers-storage:localhost/avola-install:latest && \
+    podman image exists localhost/avola-install:latest && \
+    podman image ls && du -sh /var/lib/containers/storage

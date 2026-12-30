@@ -1,0 +1,12 @@
+/* The installer's window in Supernova's colours. */
+#badge { background-image: url("logo.svg"); background-size: contain; background-repeat: no-repeat; }
+#brand::before { content: "Avola Starhaven"; }
+.anaconda .logo { background-image: url("logo.svg"); }
+.anaconda {
+    --pf-t--global--color--brand--default: #c62a30;
+    --pf-t--global--color--brand--hover: #e5383b;
+}
+#anaconda-header-bar { background: #0b0b0d !important; border-block-end: 2px solid #e5383b; }
+#anaconda-header-bar, #anaconda-header-bar h1, #anaconda-header-bar button { color: #ececef !important; }
+/* A link to Fedora's forum: they do not know our system. */
+.feedback-section { display: none !important; }

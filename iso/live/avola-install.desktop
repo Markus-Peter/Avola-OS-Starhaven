@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Avola Starhaven
+Comment=Install Avola Starhaven on this computer
+Exec=/usr/bin/avola-install
+Icon=drive-harddisk
+Categories=System;
+Keywords=installer;setup;disk;

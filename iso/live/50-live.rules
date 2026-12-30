@@ -1,0 +1,5 @@
+// Live system only: its user has no password, so nothing can ask for one.
+polkit.addRule(function (action, subject) {
+    if (subject.user === "liveuser")
+        return polkit.Result.YES;
+});

@@ -119,7 +119,7 @@ for file in \
     /usr/share/wayland-sessions/hyprland.desktop \
     /usr/share/X11/xkb/symbols/de \
     /usr/bin/quickshell /usr/bin/nmcli /usr/bin/pgrep /usr/share/avola/shell/shell.qml \
-    /usr/share/avola/shell/{accent,glow}.frag.qsb /usr/share/avola/themes/supernova/theme.json \
+    /usr/share/avola/shell/{accent,glow,night}.frag.qsb /usr/bin/avola-remind /usr/bin/xdg-user-dir /usr/bin/busctl /usr/share/avola/themes/supernova/theme.json \
     /usr/share/avola/themes/supernova/pointer/pointers.bin \
     /usr/share/sounds/supernova-pulse/stereo/desktop-login.oga \
     /usr/share/sddm/themes/avola-supernova/background.jpg /usr/bin/python3 /usr/bin/gsettings /usr/bin/pkexec \
@@ -166,3 +166,19 @@ rm -rf "$dir" /tmp/kiosk /tmp/locales
 
 # mcelog does not support AMD processors and leaves a failed service behind.
 systemctl mask mcelog.service
+
+# For small updates the finished image is split by package. Files that belong to no
+# package get a part of their own here, or each change of ours would move the rest too.
+component() {
+    local name=$1 path
+    shift
+    for path in "$@"; do
+        [[ -e $path ]] || fail "$path is missing"
+        find "$path" \( -type f -o -type d \) -exec setfattr -n user.component -v "$name" {} +
+    done
+}
+component avola-shell /usr/share/avola/shell
+component avola-themes /usr/share/avola/themes /usr/share/sounds/supernova-pulse /usr/share/sddm/themes/avola-supernova
+component avola-apps /usr/bin/{ptla,app-plug,bootc-image-switcher} /usr/libexec/{ptla,app-plug,bootc-image-switcher}
+component voxtype /usr/lib/voxtype
+if [[ -d /usr/lib/opt ]]; then component opt /usr/lib/opt; fi

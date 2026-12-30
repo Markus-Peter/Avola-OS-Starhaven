@@ -592,6 +592,101 @@ session wl-paste | grep -qE '^#[0-9a-f]{6}$' || problem "the colour picker copie
 errors=$(desk configerrors)
 [[ -z ${errors//[[:space:]]/} ]] || problem "the System page brings errors: $errors"
 pkill -x kitty
+# The clock's card: three world clocks in two styles, the pin, the reminder.
+shell settings set worldClocks '["New York|United States|40.71|-74.01|America/New_York","Tokyo|Japan|35.68|139.69|Asia/Tokyo","Sydney|Australia|-33.87|151.21|Australia/Sydney"]'
+session avola-remind 45 'Boot check: 100 % $HOME' || problem "a reminder cannot be set"
+shell panel toggle calendar
+sleep 5
+picture clock-orbit
+shell settings set worldView 2
+shell settings set worldStyle '"glow"'
+sleep 2
+picture clock-map
+shell settings set worldView 3
+sleep 2
+picture clock-watches
+shell settings set worldView 1
+session avola-remind list
+reminder=$(session avola-remind list | cut -f 1)
+session avola-remind list | grep -qF 'Boot check: 100 % $HOME' || problem "the reminder's text is not kept"
+session systemctl --user start "avola-remind-$reminder.service"
+sleep 3
+desk layers | grep -q 'avola-notifications' || problem "the reminder does not show"
+[[ -z $(session avola-remind list) ]] || problem "a reminder that came stays in the list"
+picture reminder
+shell panel toggle calendar
+sleep 1
+# A pinned card stays when another one opens and closes.
+shell panel pin calendar true
+shell panel toggle sound
+sleep 3
+shell panel toggle sound
+sleep 2
+[[ $(shell panel pinned calendar) == true ]] || problem "the clock's card does not stay pinned"
+desk layers | grep -q 'avola-popup' || problem "the pinned clock's card is gone"
+shell panel pin calendar false
+sleep 2
+desk layers | grep -q 'avola-popup' && problem "the clock's card does not close after the pin"
+# PULSE: the graphs, the details inside, the pin.
+session python3 -B /usr/share/avola/shell/pulse.py < <(echo open; sleep 4) | tail -n 1 | head -c 1500
+echo
+shell settings place meters p3
+shell panel toggle pulse
+sleep 40
+desk layers | grep -q 'avola-popup' || problem "PULSE does not open"
+picture pulse
+shell settings set pulseDetail '"cpu"'
+sleep 2
+picture pulse-cpu
+shell settings set pulseDetail '"net"'
+sleep 2
+picture pulse-net
+shell settings set pulseDetail '""'
+shell panel toggle pulse
+shell panel pin pulse true
+sleep 3
+desk layers | grep -q 'avola-popup' || problem "PULSE does not stay pinned"
+shell panel pin pulse false
+# Backgrounds: Bing's picture of the day, one own picture, a slideshow by name and shuffled.
+shell settings set wallpaper '"bing"'
+for (( waited = 0; waited < 60; waited += 5 )); do
+    sleep 5
+    [[ $(shell settings picture) == */Bing/* ]] && break
+done
+echo "Bing: $(shell settings picture)"
+[[ $(shell settings picture) == */Bing/* ]] || problem "Bing's picture of the day does not come"
+sleep 5
+picture bing
+own=$(getent passwd test | cut -d: -f6)/slides
+session mkdir -p "$own"
+for name in 1-shockwave 2-eclipse 3-pulsar; do
+    file=$(find /usr/share/avola/themes/supernova/wallpapers -path "*supernova-${name#*-}*images_dark*" -name '*.jpg' | head -n 1)
+    session cp "$file" "$own/$name #1.jpg" || problem "there is no picture for $name"
+done
+shell settings set wallpaperFolder "\"$own\""
+shell settings set ownShow '"slides"'
+shell settings set slideOrder '"name"'
+shell settings set wallpaper '"own"'
+sleep 4
+first=$(shell settings picture)
+shell settings nextPicture
+second=$(shell settings picture)
+shell settings nextPicture
+shell settings nextPicture
+echo "slideshow: $first, then $second"
+[[ $first == *1-shockwave* && $second == *2-eclipse* ]] || problem "the slideshow does not follow the names"
+[[ $(shell settings picture) == "$first" ]] || problem "the slideshow does not start again"
+shell settings set slideOrder '"shuffle"'
+shell settings set slideMinutes 1
+before=$(shell settings picture)
+sleep 66
+[[ $(shell settings picture) != "$before" ]] || problem "the slideshow does not change by itself"
+shell settings tab look
+shell panel toggle settings
+sleep 3
+picture slideshow
+shell panel toggle settings
+shell settings set wallpaper '"shockwave"'
 # Both Claudes through PTLA-portal, as a person would: installed, found, opened.
 home=$(getent passwd test | cut -d: -f6)
 person() { session env HOME="$home" PATH="$home/.local/bin:/usr/bin" "$@"; }
@@ -656,7 +751,9 @@ for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail pr
         new_window && break
     done
     if new_window; then
-        echo "PTLA $app: opens after about $waited s"
+        new=$(comm -13 <(echo "$before") <(windows) | grep -o '0x[0-9a-f]*' | head -n 1)
+        class=$(desk clients -j | jq -r --arg a "$new" '.[] | select(.address == $a) | .class')
+        echo "PTLA $app: opens within $((waited + 5)) s, window of: $class"
     else
         problem "$app does not open"
         find "$home/.cache" "$home/.config" -newer "$entry" -name '*.log' -path '*[Cc]laude*' -exec tail -n 25 {} +

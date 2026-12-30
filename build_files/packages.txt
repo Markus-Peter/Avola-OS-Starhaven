@@ -166,3 +166,5 @@ openssh-clients
 gettext-runtime
 file
 desktop-file-utils
+attr
+xdg-user-dirs
