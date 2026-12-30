@@ -11,8 +11,9 @@ systemctl --failed --no-pager --plain
 for unit in $(systemctl --failed --no-legend --plain | cut -d' ' -f1); do
     echo "--- $unit"; journalctl -b -u "$unit" --no-pager -o short-precise | tail -n 15
 done
-echo "--- labels corrected at the first start"; journalctl -b -u avola-var-labels --no-pager -o cat | tail -n 25
-ls -dZ /var/log/tuned
+systemctl is-active -q tuned-ppd || problem "the power profiles do not work"
+echo "--- wrong security labels in /var"
+restorecon -RFnv -e /var/home -e /var/lib/flatpak -e /var/lib/containers /var 2>&1 | tail -n 20
 [[ $state == running ]] || problem "something did not start"
 mokutil --sb-state
 grep -E '^(PRETTY_NAME|VARIANT_ID)=' /etc/os-release
