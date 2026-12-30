@@ -8,6 +8,9 @@ problem() {
     ok=0
 }
 
+# If this script itself breaks off, the machine must still switch off, or the test waits for hours.
+trap 'echo "BOOTCHECK PROBLEM: the test broke off"; sync; systemctl poweroff' EXIT
+
 echo "BOOTCHECK start"
 # The Flatpaks are checked at the end; downloading them now would slow the test down.
 systemctl stop avola-flathub.timer
@@ -34,6 +37,7 @@ printf '[Autologin]\nUser=test\nSession=hyprland.desktop\n' > /etc/sddm.conf.d/9
 systemctl restart display-manager.service
 sleep 90
 uid=$(id -u test)
+home=$(getent passwd test | cut -d: -f6)
 pgrep -x Hyprland >/dev/null || problem "Hyprland is not running after login"
 pgrep -x quickshell >/dev/null || problem "the shell is not running"
 log=$(find "/run/user/$uid/quickshell" -name '*.log' -type f -exec cat {} + 2>/dev/null)
@@ -701,7 +705,7 @@ pkill -x kitty
 home=$(getent passwd test | cut -d: -f6)
 person() { session env HOME="$home" PATH="$home/.local/bin:/usr/bin" "$@"; }
 person timeout 600 /usr/libexec/ptla/backend install claude-code || problem "PTLA-portal cannot install Claude Code"
-person claude --version || problem "Claude Code does not start"
+person timeout 60 claude --version || problem "Claude Code does not start"
 sleep 2
 [[ $(shell launcher knows avola-claude) == true ]] || problem "the search does not find Claude Code"
 person bash /usr/share/avola/shell/claude-terminal.sh >/dev/null 2>&1 &
@@ -813,6 +817,7 @@ picture second-desktop 20
 fi
 cat /etc/os-release
 
+trap - EXIT
 if [[ $ok == 1 ]]; then
     echo "BOOTCHECK RESULT OK"
 else

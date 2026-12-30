@@ -61,6 +61,6 @@ UNIT
         exit 1
     fi
 }
-run live "$here/test-live.sh" 'ISOTEST LIVE OK' 4800 -cdrom "$iso" -boot d
+run live "$here/test-live.sh" 'ISOTEST LIVE OK' 4800 -cdrom "$iso" -boot d -no-reboot
 sudo chmod 666 "$work/disk.qcow2" "$work/vars.fd"
 run installed "$here/test-installed.sh" 'ISOTEST INSTALLED OK' 1500

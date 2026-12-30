@@ -25,7 +25,7 @@ uid=$(id -u liveuser)
 instance=$(ls "/run/user/$uid/hypr" | head -n 1)
 windows=$(runuser -u liveuser -- env XDG_RUNTIME_DIR="/run/user/$uid" HYPRLAND_INSTANCE_SIGNATURE="$instance" hyprctl clients)
 echo "$windows" | grep -E 'class:|title:'
-grep -qiE 'class: .*(firefox|anaconda)' <<<"$windows" || problem "the installer's window did not open"
+grep -qiE 'class: .*(firefox|anaconda|liveinst)' <<<"$windows" || problem "the installer's window did not open"
 # A person creates the first user here, so that page must not be hidden.
 grep -q 'hidden_webui_pages' /run/anaconda/anaconda.conf || problem "the installer's settings cannot be read"
 grep -A6 '^hidden_webui_pages' /run/anaconda/anaconda.conf | grep -q 'accounts' && problem "the installer hides the page for the first user"
@@ -49,6 +49,8 @@ rootpw --lock
 user --name=test --password=test --plaintext --groups=wheel
 %include /usr/share/avola/installer/install.ks
 KS
+# With answers from a file the installer restarts the computer at its end. Here the test goes on.
+systemctl mask --runtime reboot.target
 SECONDS=0
 if LANG=en_US.UTF-8 timeout 3000 anaconda --cmdline --kickstart=/tmp/test.ks > /tmp/test-install.log 2>&1; then
     echo "installed in $((SECONDS / 60)) minutes"
