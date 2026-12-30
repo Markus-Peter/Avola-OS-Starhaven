@@ -631,6 +631,20 @@ picture menu-found
 shell menu enter
 sleep 3
 [[ $(shell menu opened) == "settings system time" ]] || problem "the menu does not lead to the time zone: $(shell menu opened)"
+# The way back, with Esc and with the arrow keys.
+session wtype -k Escape
+sleep 2
+[[ $(shell menu where) == *"|Date and time" ]] || problem "Esc does not lead back to the menu: $(shell menu where)"
+session wtype -k Escape
+sleep 1
+session wtype -k Down -k Down -k Right
+sleep 1
+[[ $(shell menu where) == "Settings|Date and time" ]] || problem "the right arrow does not go into the menu: $(shell menu where)"
+session wtype -k Left
+sleep 1
+[[ $(shell menu where) == "|Settings" ]] || problem "the left arrow does not lead out: $(shell menu where)"
+session wtype -k Right -k Return
+sleep 2
 for page in time users keyboard pointer programs night start about; do
     shell system part "$page"
     sleep 4
