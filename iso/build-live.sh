@@ -58,7 +58,17 @@ desktop-file-validate "$entry"
 rm -f /usr/share/applications/{liveinst,anaconda}.desktop /etc/xdg/autostart/liveinst-setup.desktop
 install -Dm644 "$entry" /etc/skel/.config/autostart/avola-install.desktop
 # PTLA-portal's welcome belongs to the installed system.
-install -Dm644 /dev/null /etc/skel/.local/state/avola/ptla-welcome.done
+install -Dm644 /dev/null /etc/skel/.local/state/avola/ptla-startup.off
+
+# The words below the first user's password. The page is packed, so it is opened, changed and packed again.
+page=/usr/share/cockpit/anaconda-webui/index.js
+old='Leave both passphrase fields empty to use an empty password.'
+new='Three characters are enough. With great power comes great responsibility.'
+if [[ -f $page.gz ]]; then gunzip "$page.gz"; fi
+[[ $(grep -c "$old" "$page") -ge 1 ]]
+sed -i "s/$old/$new/g" "$page"
+grep -q "$new" "$page"
+gzip -9n "$page"
 
 # The installer's window in Supernova's colours.
 look=/usr/share/cockpit/branding/fedora-starhaven
@@ -90,7 +100,7 @@ for file in BOOT/BOOTX64.EFI BOOT/grubx64.efi fedora/shimx64.efi fedora/grubx64.
 done
 
 mkdir -p /usr/lib/bootc-image-builder
-common="quiet root=live:CDLABEL=$label enforcing=0 rd.live.image"
+common="quiet rhgb root=live:CDLABEL=$label enforcing=0 rd.live.image"
 cat > /usr/lib/bootc-image-builder/iso.yaml <<YAML
 label: "$label"
 grub2:

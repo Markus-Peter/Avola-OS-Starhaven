@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Avola Supernova
+Description=Start-up picture of Avola Starhaven: Shockwave, the logo and a red progress line
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/avola-supernova
+ScriptFile=/usr/share/plymouth/themes/avola-supernova/avola-supernova.script

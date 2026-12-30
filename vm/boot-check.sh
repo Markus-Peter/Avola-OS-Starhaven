@@ -67,9 +67,19 @@ shell() {
 }
 # PTLA-portal's welcome comes at the first login.
 desk clients | grep -q 'PTLA' || problem "PTLA-portal does not welcome a new user"
+# So does the tour of Avola. Both can be told not to come again.
+[[ $(shell welcome showing) == true ]] || problem "the welcome tour does not open for a new user"
+desk clients | grep -q 'Welcome to Avola' || problem "the welcome tour has no window"
 echo "BOOTCHECK SCREEN welcome"
 sleep 20
+shell welcome page 9
+echo "BOOTCHECK SCREEN welcome-look"
+sleep 15
+shell welcome close
 pkill -x ptla
+session /usr/libexec/ptla/backend startup off
+session timeout 20 ptla --startup || problem "PTLA-portal opens although it was told not to"
+session /usr/libexec/ptla/backend startup on
 session gdbus call --session --dest org.freedesktop.Notifications \
     --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify \
     "Boot check" 0 "" "A test message" "Notifications work." "[]" "{}" 20000 >/dev/null \
@@ -145,6 +155,67 @@ dark=$(session gdbus call --session --dest org.freedesktop.portal.Desktop --obje
     --method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance color-scheme 2>&1)
 echo "colour scheme: $dark"
 [[ $dark == *"uint32 1"* ]] || problem "programs are not told that the desktop is dark"
+# Sound on and off can be told apart (this machine has no speakers, so it gets pretended ones).
+session pactl load-module module-null-sink sink_name=bootcheck >/dev/null
+session pactl load-module module-null-sink media.class=Audio/Source/Virtual sink_name=bootcheckmic >/dev/null
+sleep 2
+shell panel toggle sound
+sleep 3
+echo "BOOTCHECK SCREEN sound-on"
+sleep 15
+session wpctl set-mute @DEFAULT_AUDIO_SINK@ 1
+session wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1
+sleep 1
+echo "BOOTCHECK SCREEN sound-off"
+sleep 15
+session wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
+session wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0
+shell panel toggle sound
+# The themes: each one with its picture; many choices at once must all be kept.
+for name in avola midgard supernova midgard; do
+    shell settings theme "$name"
+    now=$(shell settings themeNow)
+    echo "theme: $now"
+    [[ $now == *"/themes/$name "* ]] || problem "the theme $name does not come"
+done
+shell settings set wallpaper '"rain"'
+sleep 6
+echo "BOOTCHECK SCREEN midgard"
+sleep 15
+ls -d "$home"/.local/share/icons/avola-cursor-* || problem "there is no pointer for Midgard"
+shell settings theme avola
+sleep 6
+echo "BOOTCHECK SCREEN avola"
+sleep 15
+[[ $(shell settings themeNow) == *"/themes/avola arches"* ]] || problem "the theme goes back by itself"
+shell settings theme supernova
+sleep 4
+# Loading a theme: from a list of our own, and one that was tampered with.
+work=$(mktemp -d); mkdir "$work/testnova"
+cp -r /usr/share/avola/themes/avola/{wallpapers,preview.jpg} "$work/testnova/"
+sed '0,/"id": "avola"/s//"id": "testnova"/' /usr/share/avola/themes/avola/theme.json > "$work/testnova/theme.json"
+tar -czf "$work/t.tar.gz" -C "$work" testnova
+offer() {
+    printf '{"format":"starhaven-themes-1","themes":[{"id":"testnova","name":"Testnova","version":"%s","description":"","package":"file://%s/t.tar.gz","bytes":%s,"sha256":"%s"}]}' \
+        "$(jq -r .version "$work/testnova/theme.json")" "$work" "$(stat -c %s "$work/t.tar.gz")" "$1" > "$work/index.json"
+}
+themes() { session env AVOLA_THEME_LIST="file://$work/index.json" python3 -B /usr/share/avola/shell/themes.py "$@"; }
+chmod -R a+rX "$work"
+offer "$(printf '0%.0s' {1..64})"
+themes install testnova && problem "a theme with a wrong checksum is taken"
+offer "$(sha256sum "$work/t.tar.gz" | cut -d' ' -f1)"
+themes install testnova >/dev/null || problem "a theme cannot be loaded"
+shell settings theme testnova
+sleep 3
+[[ $(shell settings themeNow) == *"share/avola/themes/testnova arches"* ]] || problem "a loaded theme does not show"
+shell settings theme supernova
+sleep 1
+themes remove testnova >/dev/null || problem "a theme cannot be removed"
+rm -f "$home/.cache/avola/themes.json"
+rm -rf "$work"
+# Every program in the search has its picture.
+plain=$(shell launcher plain)
+echo "programs without a picture: $plain"
 # Every tab of the settings, and the settings as a window.
 for tab in bars glow look power layout; do
     shell settings tab "$tab"
@@ -348,7 +419,7 @@ session cliphist list | grep -q 'starhaven clipboard' || problem "the clipboard 
 # The programs got Supernova's colours and pointer.
 home=$(getent passwd test | cut -d: -f6)
 grep -q '^background' "$home/.config/avola/kitty.conf" || problem "the terminal got no colours"
-ls -d "$home"/.local/share/icons/supernova-cursor-* || problem "there is no Supernova pointer"
+ls -d "$home"/.local/share/icons/avola-cursor-* || problem "there is no Supernova pointer"
 # Light, another background and another picture.
 shell settings set mode '"light"'
 shell settings set surface '"glacier"'
@@ -743,6 +814,7 @@ echo "--- entries: $(tr '\n' ' ' <<<"$entries")"
 for id in $entries; do
     [[ $(shell launcher knows "$id") == true ]] || problem "the search does not find $id"
 done
+[[ $(shell launcher plain) != *gearlever* ]] || problem "a Flatpak installed later has no picture in the search"
 for id in ptla-web-perplexity ptla-tool-gum ptla-tool-tmux ptla-tool-borgbackup; do
     grep -qx "$id" <<<"$entries" || problem "$id has no entry for the search"
 done

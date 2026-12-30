@@ -6,7 +6,7 @@ xconfig --startxonboot
 rm -rf /mnt/sysroot/boot/efi/EFI/fedora
 %end
 
-# Later updates come from here. Checking their signature begins with the signing key (build 6).
+# Later updates come from here. Checking their signature begins with the signing key (build 7).
 %post --nochroot --erroronfail --log=/tmp/avola-post-origin.log
 set -eux
 ref="ostree-unverified-registry:@TARGET@"

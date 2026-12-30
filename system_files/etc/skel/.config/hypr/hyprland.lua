@@ -67,6 +67,9 @@ local shell = "/usr/share/avola/shell"
 hl.on("hyprland.start", function()
     -- Services started on demand, such as the portal, need to know the session.
     hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME")
+    -- The password store was unlocked by the login. Without this it closes again after two minutes,
+    -- and the first program that wants it asks for a new password.
+    hl.exec_cmd("gnome-keyring-daemon --start --components=secrets")
     hl.exec_cmd("avola-autostart")
     -- Dictation and file search. Dictation waits for the first Super+A if it has no speech model yet.
     hl.exec_cmd("sleep 2; systemctl --user start voxtype.service; systemctl --user start localsearch-3.service")

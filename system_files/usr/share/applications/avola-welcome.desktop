@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to Avola
+Comment=A short tour of what Avola adds
+Exec=quickshell ipc -p /usr/share/avola/shell call welcome open
+Icon=help-about
+Categories=System;
+Keywords=tour;introduction;help;
