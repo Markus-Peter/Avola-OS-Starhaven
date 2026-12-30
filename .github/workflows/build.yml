@@ -98,10 +98,10 @@ jobs:
           path: out/parts.txt
           retention-days: 30
 
-  desktop:
+  disk:
     needs: image
     runs-on: ubuntu-26.04
-    timeout-minutes: 150
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -152,6 +152,23 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # Two virtual machines share the tests, to be done sooner.
+  desktop:
+    needs: disk
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [desktop, programs]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 130
+    env:
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: avola-starhaven-vm-disk
+          path: disk
+
       - name: Start the disk and check the boot
         run: |
           sudo apt-get update
@@ -167,7 +184,7 @@ jobs:
             -snapshot \
             -device virtio-vga -display none \
             -nic user,model=virtio-net-pci \
-            -smbios type=11,value=io.systemd.credential:avola.bootcheck=1 \
+            -smbios type=11,value=io.systemd.credential:avola.bootcheck=$PART \
             -serial file:serial.log -monitor unix:monitor.sock,server,nowait &
           qemu=$!
           # The guest says when to take a picture and when to type the password.
@@ -200,13 +217,13 @@ jobs:
             tail -n 100 boot.log >&2
             exit 1
           fi
-          echo "Boot check: started, login screen, desktop, notification, lock and unlock, no failed units." >> "$GITHUB_STEP_SUMMARY"
+          echo "Boot check ($PART): passed." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the pictures of the desktop
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: desktop-screenshot
+          name: screenshots-${{ matrix.part }}
           path: screen-*.png
           if-no-files-found: ignore
           retention-days: 14
