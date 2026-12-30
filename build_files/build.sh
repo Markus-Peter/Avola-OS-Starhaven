@@ -119,7 +119,7 @@ for file in \
     /usr/share/wayland-sessions/hyprland.desktop \
     /usr/share/X11/xkb/symbols/de \
     /usr/bin/quickshell /usr/bin/nmcli /usr/bin/pgrep /usr/share/avola/shell/shell.qml \
-    /usr/share/avola/shell/accent.frag.qsb /usr/share/avola/themes/supernova/theme.json \
+    /usr/share/avola/shell/{accent,glow}.frag.qsb /usr/share/avola/themes/supernova/theme.json \
     /usr/share/avola/themes/supernova/pointer/pointers.bin \
     /usr/share/sounds/supernova-pulse/stereo/desktop-login.oga \
     /usr/share/sddm/themes/avola-supernova/background.jpg /usr/bin/python3 /usr/bin/gsettings /usr/bin/pkexec \

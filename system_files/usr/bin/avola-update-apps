@@ -1,0 +1,8 @@
+#!/usr/bin/bash
+# The daily app update, now. From the Avola menu.
+notify-send -a Avola "Updating the apps" "You get a message when it is done."
+if systemctl --user start --wait avola-app-update.service; then
+    notify-send -a Avola "The apps are up to date"
+else
+    notify-send -a Avola "Not all apps could be updated" "Is there internet? The next try is tomorrow."
+fi

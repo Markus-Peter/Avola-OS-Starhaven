@@ -200,15 +200,32 @@ latest_proton() { # <app>
     echo "${info}"
 }
 
+has_part() { # <name> <what the rpm brings itself>
+    grep -qxF -- "$1" <<< "$2" || rpm -q --whatprovides "$1" >/dev/null 2>&1
+}
+
 place_rpm() { # <rpm> <new dir> <app> – unpack, but only if the image has everything the rpm needs
-    local rpm=$1 new=$2 app=$3 req name own missing=() msg
+    local rpm=$1 new=$2 app=$3 req name own missing=() msg either
     own=$( { rpm -qp --provides "${rpm}"; rpm -qlp "${rpm}"; } 2>/dev/null | awk '{print $1}')
     while read -r req; do
         [[ -n ${req} ]] || continue
+        # "(libdrm or libdrm2)": one of them is enough (Proton, 2026-12). Any other rule in
+        # brackets is not understood and counts as missing.
+        # ChatGPT's install script teaches dnf its key; that script is never run here.
+        [[ ${req} == "(python3-libdnf5 if libdnf5)" ]] && continue
+        if [[ ${req} == \(* ]]; then
+            name=${req}
+            if [[ ${req} =~ ^\([^\(\)]+\)$ && ! ${req} =~ \ (and|if|unless|with|without|else)\  ]]; then
+                while read -r either; do
+                    has_part "${either%% *}" "${own}" && continue 2
+                done < <(sed 's/^(//; s/)$//; s/ or /\n/g' <<< "${req}")
+            fi
+            missing+=("${name}")
+            continue
+        fi
         name=${req%% *}
         case ${name} in rpmlib\(*|config\(*) continue ;; esac
-        grep -qxF -- "${name}" <<< "${own}" && continue
-        rpm -q --whatprovides "${name}" >/dev/null 2>&1 && continue
+        has_part "${name}" "${own}" && continue
         missing+=("${name}")
     done < <(rpm -qp --requires "${rpm}" 2>/dev/null | sort -u)
     (( ${#missing[@]} == 0 )) || die "$(title "${app}") needs parts this image doesn't have (${missing[*]}) – nothing installed"
@@ -312,14 +329,14 @@ latest_sublime-text() {
 }
 
 place_sublime-text() { # <file> <new dir>
-    local file=$1 new=$2 status primary
+    local file=$1 new=$2 status
     [[ -f ${SUBLIME_KEY} ]] || die "Sublime Text: this image has no Sublime HQ key – nothing installed"
     curl -fsSL --max-time 60 -o "${file}.asc" "https://download.sublimetext.com/$(basename "${file}").asc" \
         || die "Sublime Text: its signature could not be downloaded – nothing installed"
     status=$(gpgv --status-fd 1 --keyring "${SUBLIME_KEY}" "${file}.asc" "${file}" 2>/dev/null) \
         || die "Sublime Text: the signature does not match – nothing installed"
-    primary=$(awk '$2 == "VALIDSIG" {print $NF}' <<< "${status}")
-    [[ ${primary} == "${SUBLIME_FPR}" ]] || die "Sublime Text: signed by an unknown key – nothing installed"
+    # Signed twice since build 4215, with the old and the new key: ours has to be among them.
+    awk '$2 == "VALIDSIG" {print $NF}' <<< "${status}" | grep -qx "${SUBLIME_FPR}" || die "Sublime Text: signed by an unknown key – nothing installed"
     mkdir -p "${new}"
     tar -xJf "${file}" -C "${new}" --strip-components=1
     test -x "${new}/sublime_text" || die "Sublime Text: the download has no sublime_text – nothing installed"
@@ -408,7 +425,10 @@ PY
 place_chatgpt() { # <rpm> <new dir> – OpenAI's signatures first, then the usual rpm checks
     local rpm=$1 new=$2 meta=${DIR}/.chatgpt-meta g key fpr href want
     g=$(mktemp -d)
-    # OpenAI's key is in the rpm's install script (base64); it counts only with the pinned fingerprint
+    # OpenAI's key is a file in the rpm, or (older ones) in its install script as base64. Either
+    # way it counts only with the pinned fingerprint.
+    rpm2cpio "${rpm}" | cpio -i --quiet --to-stdout "*/etc/pki/rpm-gpg/RPM-GPG-KEY-chatgpt-${CHATGPT_FPR}.asc" \
+        "etc/pki/rpm-gpg/RPM-GPG-KEY-chatgpt-${CHATGPT_FPR}.asc" > "${g}/key-file" 2>/dev/null || true
     rpm -qp --scripts "${rpm}" 2>/dev/null > "${g}/scripts" || true
     python3 -I - "${g}/scripts" "${g}" <<'PY' || true
 import base64, re, sys

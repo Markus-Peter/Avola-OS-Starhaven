@@ -31,7 +31,7 @@ local function app(name, command)
 end
 
 -- Super+Return opens the terminal, Super+W closes the window.
-hl.bind("SUPER + RETURN", app("kitty", "kitty"))
+hl.bind("SUPER + RETURN", hl.dsp.exec_cmd("bash /usr/share/avola/shell/default-terminal.sh"))
 hl.bind("SUPER + W", hl.dsp.window.close())
 
 -- Windows, as in Omarchy.
@@ -66,7 +66,7 @@ hl.bind("SHIFT + Print", hl.dsp.exec_cmd("avola-screenshot all"))
 local shell = "/usr/share/avola/shell"
 hl.on("hyprland.start", function()
     -- Services started on demand, such as the portal, need to know the session.
-    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME")
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME")
     hl.exec_cmd("avola-autostart")
     -- Dictation and file search. Dictation waits for the first Super+A if it has no speech model yet.
     hl.exec_cmd("sleep 2; systemctl --user start voxtype.service; systemctl --user start localsearch-3.service")
@@ -80,6 +80,8 @@ hl.bind("SUPER + CTRL + L", hl.dsp.exec_cmd("quickshell ipc -p " .. shell .. " c
 local function panel(name)
     return hl.dsp.exec_cmd("quickshell ipc -p " .. shell .. " call panel toggle " .. name)
 end
+-- The Avola menu: everything in one searchable list. A click on the logo opens it too.
+hl.bind("SUPER + ALT + SPACE", panel("menu"))
 hl.bind("SUPER + K", panel("keys"))
 hl.bind("SUPER + ESCAPE", panel("power"))
 hl.bind("SUPER + CTRL + V", panel("clipboard"))

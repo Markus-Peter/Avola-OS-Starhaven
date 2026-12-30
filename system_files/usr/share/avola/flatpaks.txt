@@ -1,5 +1,5 @@
-it.mijorus.gearlever
 io.github.kolunmi.Bazaar
+it.mijorus.gearlever
 io.missioncenter.MissionCenter
 org.gnome.baobab
 org.gnome.TextEditor

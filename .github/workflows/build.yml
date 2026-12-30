@@ -21,7 +21,7 @@ jobs:
   build:
     # bootc needs a newer Podman than ubuntu-24.04 has.
     runs-on: ubuntu-26.04
-    timeout-minutes: 120
+    timeout-minutes: 200
     permissions:
       contents: read
       packages: read
@@ -101,7 +101,7 @@ jobs:
           cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
           # -snapshot: nothing is written back to the disk file.
           status=0
-          sudo timeout 2400 qemu-system-x86_64 \
+          sudo timeout 6600 qemu-system-x86_64 \
             -machine q35 -accel kvm -cpu host -smp 4 -m 6144 \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
             -drive if=pflash,format=raw,file=vars.fd \
@@ -116,19 +116,22 @@ jobs:
           monitor() { echo "$1" | sudo socat - "unix-connect:$PWD/monitor.sock" >/dev/null; }
           done_marks=""
           while kill -0 "$qemu" 2>/dev/null; do
-            for name in login welcome desktop launcher lock window shot settings keys network tab-bars tab-glow tab-power tab-layout tab-look plug plug-app plug-window slide ptla bars light light-settings screens keep password panels floating tiled saver; do
-              [[ $done_marks == *" $name"* ]] && continue
-              if sudo grep -q "BOOTCHECK SCREEN $name" serial.log 2>/dev/null; then
+            for name in login welcome desktop launcher lock window shot settings keys network tab-bars tab-glow tab-power tab-layout tab-look plug plug-app plug-window slide ptla bars light light-settings screens keep password panels floating tiled dock shadow halo bottom-settings bottom saver menu menu-found menu-square menu-logo menu-logo-bottom system-time system-users system-keyboard system-pointer system-programs system-night system-start system-about system-square night ask-zone ask-user second-login second-desktop code tool assistant bazaar; do
+              [[ "$done_marks " == *" $name "* ]] && continue
+              if sudo grep -q "BOOTCHECK SCREEN $name[[:space:]]*$" serial.log 2>/dev/null; then
                 sleep 5
                 monitor "screendump $PWD/screen-$name.png -f png"
                 done_marks+=" $name"
               fi
             done
-            if [[ $done_marks != *" typed"* ]] && sudo grep -q 'BOOTCHECK TYPE' serial.log 2>/dev/null; then
-              sleep 3
-              for key in t e s t ret; do monitor "sendkey $key"; sleep 0.3; done
-              done_marks+=" typed"
-            fi
+            for name in lock zone user; do
+              [[ $done_marks == *" typed-$name"* ]] && continue
+              if sudo grep -q "BOOTCHECK TYPE $name" serial.log 2>/dev/null; then
+                sleep 3
+                for key in t e s t ret; do monitor "sendkey $key"; sleep 0.3; done
+                done_marks+=" typed-$name"
+              fi
+            done
             sleep 3
           done
           wait "$qemu" || status=$?

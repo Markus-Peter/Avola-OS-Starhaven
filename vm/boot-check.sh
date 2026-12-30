@@ -75,6 +75,17 @@ desk layers | grep -q 'avola-notifications' || problem "the notification is not 
 # The host takes a picture of the screen now.
 echo "BOOTCHECK SCREEN desktop"
 sleep 20
+# A program installed now, for everyone or for one person, is found at once.
+applications=/var/lib/flatpak/exports/share/applications
+printf '[Desktop Entry]\nType=Application\nName=Boot check\nExec=true\n' > /tmp/bootcheck.desktop
+cp /tmp/bootcheck.desktop "$applications/org.avola.BootCheck.desktop" || problem "there is no folder for Flatpak programs"
+session cp /tmp/bootcheck.desktop "$(getent passwd test | cut -d: -f6)/.local/share/flatpak/exports/share/applications/org.avola.BootCheckOwn.desktop" \
+    || problem "there is no folder for a person's own Flatpak programs"
+sleep 3
+for id in org.avola.BootCheck org.avola.BootCheckOwn; do
+    [[ $(shell launcher knows "$id") == true ]] || problem "the launcher does not notice a new program ($id)"
+done
+rm -f "$applications/org.avola.BootCheck.desktop"
 # The launcher, then the lock screen and unlocking it with the password.
 shell launcher toggle
 sleep 3
@@ -86,7 +97,7 @@ sleep 5
 [[ $(shell lock locked) == true ]] || problem "the screen did not lock"
 echo "BOOTCHECK SCREEN lock"
 sleep 20
-echo "BOOTCHECK TYPE"
+echo "BOOTCHECK TYPE lock"
 sleep 30
 [[ $(shell lock locked) == false ]] || problem "the password did not unlock the screen"
 # No lock or sleep for the rest of the test.
@@ -260,6 +271,40 @@ sleep 5
 echo "BOOTCHECK SCREEN tiled"
 sleep 20
 shell settings hide dock covered
+# A pointer resting on an icon must not make the hiding dock flicker.
+point() { desk dispatch "hl.dsp.cursor.move({ x = $1, y = $2 })"; }
+point 650 798
+sleep 2
+point 650 771
+sleep 1
+before=$(shell settings hides)
+sleep 4
+[[ $(shell settings hides) == "$before" ]] || problem "the dock hides while the pointer is on it"
+echo "BOOTCHECK SCREEN dock"
+sleep 20
+point 400 300
+# A shadow instead of the halo, for bars and windows.
+shell settings set haloTogether true
+for value in -60 60; do
+    shell settings halo "$value"
+    sleep 3
+    if [[ $value == -60 ]]; then echo "BOOTCHECK SCREEN shadow"; else echo "BOOTCHECK SCREEN halo"; fi
+    sleep 20
+done
+shell settings set haloTogether false
+# The other arrangement: everything in one panel at the bottom, and back again.
+shell settings set arrangement '"bottom"'
+sleep 6
+echo "BOOTCHECK SCREEN bottom"
+sleep 20
+shell panel toggle settings
+sleep 4
+echo "BOOTCHECK SCREEN bottom-settings"
+sleep 20
+shell panel toggle settings
+shell settings set arrangement '"top"'
+sleep 5
+[[ $(desk layers | grep -c 'avola-dock') == 1 ]] || problem "the dock does not come back"
 # The screensaver at home.
 shell settings rest saver
 sleep 4
@@ -365,8 +410,13 @@ powered() { desk monitors -j | grep -m1 -o '"dpmsStatus": [a-z]*'; }
 for how in saver off; do
     shell settings set caffeineScreen "\"$how\""
     session wtype -k Shift_L
-    sleep 85
-    echo "rest $how: $(shell settings resting), $(powered)"
+    # A window that opens late counts as activity and starts the minute again.
+    for (( waited = 0; waited < 170; waited += 5 )); do
+        sleep 5
+        [[ -n $(shell settings resting) ]] && break
+    done
+    sleep 5
+    echo "rest $how: $(shell settings resting) after $waited s, $(powered)"
     [[ $(shell settings resting) == "$how" ]] || problem "the screen does not rest by itself ($how)"
     if [[ $how == off ]]; then
         [[ $(powered) == *false ]] || problem "the screen is not switched off"
@@ -386,10 +436,261 @@ sleep 8
 desk dispatch "hl.dsp.window.move({ workspace = 'special:minimized', follow = false })"
 sleep 3
 desk clients -j | grep -q 'special:minimized' || problem "a window cannot be minimized"
+# --- The Avola menu and the page "System" ---
+picture() { echo "BOOTCHECK SCREEN $1"; sleep "${2:-15}"; }
+pkill -x kitty
+shell panel toggle menu
+sleep 3
+desk layers | grep -q 'avola-popup' || problem "the Avola menu does not open"
+picture menu
+shell menu type "zone"
+sleep 1
+[[ $(shell menu first) == "Date and time" ]] || problem "the menu does not find the time zone: $(shell menu first)"
+picture menu-found
+shell menu enter
+sleep 3
+[[ $(shell menu opened) == "settings system time" ]] || problem "the menu does not lead to the time zone: $(shell menu opened)"
+for part in time users keyboard pointer programs night start about; do
+    shell system part "$part"
+    sleep 4
+    picture "system-$part"
+done
+shell panel toggle settings
+# Every word of the plan finds something.
+shell panel toggle menu
+for word in user wifi update browser touchpad night printer screenshot install shut bluetooth; do
+    shell menu type "$word"
+    sleep 1
+    found=$(shell menu first)
+    echo "menu: $word finds $found"
+    [[ -n $found && $found != Apps ]] || problem "the menu finds nothing for $word"
+done
+shell panel toggle menu
+# Completely square, then round again.
+shell settings set roundness 0
+sleep 2
+shell panel toggle menu
+sleep 3
+picture menu-square
+shell panel toggle menu
+shell system part users
+shell panel toggle settings
+sleep 4
+picture system-square
+shell panel toggle settings
+shell settings set roundness 100
+# A click on the logo, with the bar at the top and with the panel at the bottom.
+shell menu logo
+sleep 3
+picture menu-logo
+shell panel toggle menu
+shell settings set arrangement '"bottom"'
+sleep 5
+shell menu logo
+sleep 3
+picture menu-logo-bottom
+shell panel toggle menu
+shell settings set arrangement '"top"'
+sleep 4
+# The time zone, with the password window.
+shell system zone Asia/Tokyo
+sleep 5
+desk layers | grep -q 'avola-password' || problem "the time zone does not ask for the password"
+# Longer than the 25 seconds after which timedatectl itself gives up.
+picture ask-zone 35
+echo "BOOTCHECK TYPE zone"
+sleep 15
+echo "time zone: $(shell system said), $(readlink /etc/localtime), $(shell system time), $(TZ=Asia/Tokyo date +%H:%M)"
+[[ $(readlink /etc/localtime) == *Asia/Tokyo ]] || problem "the time zone does not change"
+[[ $(shell system time) == "$(TZ=Asia/Tokyo date +%H:%M)" ]] || [[ $(shell system time) == "$(TZ=Asia/Tokyo date +%H:%M)" ]] \
+    || problem "the shell keeps the old time zone"
+timedatectl set-timezone Europe/Vienna
+# A second person: made with the password window, and the password works.
+shell system newUser anna false
+sleep 5
+desk layers | grep -q 'avola-password' || problem "a new user does not ask for the password"
+picture ask-user 20
+echo "BOOTCHECK TYPE user"
+sleep 20
+echo "new user: $(shell system said), $(id anna 2>&1)"
+[[ $(shell system said) == ok ]] || problem "a new user cannot be made: $(shell system said)"
+[[ $(runuser -u test -- su anna -c 'id -un' <<<"starhaven-anna" 2>/dev/null) == anna ]] || problem "the new user's password does not work"
+id -nG anna | grep -qw wheel && problem "a normal user became an administrator"
+# The rules of the helper.
+helper=/usr/libexec/avola-admin
+"$helper" add ben "Ben Test" admin <<<"starhaven-ben" || problem "an administrator cannot be made"
+id -nG ben | grep -qw wheel || problem "the new administrator has no rights"
+"$helper" host avola-test && [[ $(hostnamectl hostname) == avola-test ]] || problem "the computer's name does not change"
+"$helper" host starhaven
+"$helper" internet-time off && [[ $(timedatectl show -P NTP) == no ]] || problem "the internet time cannot be switched off"
+right=$(date +%s) since=$SECONDS later=$(date -d '+2 hours' '+%F %H')
+"$helper" clock "$later:30:00" && [[ $(date '+%F %H') == "$later" ]] || problem "the time cannot be set"
+date -s "@$(( right + SECONDS - since ))" >/dev/null
+hwclock --systohc 2>/dev/null
+"$helper" internet-time on || problem "the internet time cannot be switched on"
+"$helper" zone Mars/Base && problem "a time zone that does not exist is accepted"
+"$helper" remove ben delete || problem "a user cannot be removed"
+id ben >/dev/null 2>&1 && problem "the removed user is still there"
+[[ ! -e /var/home/ben ]] || problem "the removed user's files are still there"
+"$helper" remove test keep && problem "the last administrator can be removed"
+"$helper" add root2 "x" normal <<<"short" && problem "a short password is accepted"
+"$helper" add "Bad Name" "x" normal <<<"starhaven-bad" && problem "a bad login name is accepted"
+# Your own password, with the old one.
+printf 'test\nWarp-Lantern-2027\nWarp-Lantern-2027\n' | session env LC_ALL=C passwd || problem "your own password cannot be changed"
+[[ $(runuser -u anna -- su test -c 'id -un' <<<"Warp-Lantern-2027" 2>/dev/null) == test ]] || problem "your own new password does not work"
+echo test:test | chpasswd
+# Keyboard, mouse and touchpad.
+option() { desk getoption "$1" | head -n 1; }
+shell settings set kbSecond '"us"'
+shell settings set mouseSpeed 75
+shell settings set touchTap false
+sleep 3
+for name in input:kb_layout input:kb_options input:sensitivity input:touchpad:tap-to-click input:touchpad:natural_scroll; do
+    echo "$name: $(option "$name")"
+done
+[[ $(option input:kb_layout) == *de,us* ]] || problem "the second keyboard layout is not used"
+[[ $(option input:sensitivity) == *0.5* ]] || problem "the mouse speed does not change"
+[[ $(option input:touchpad:tap-to-click) =~ (false|:\ 0) ]] || problem "tap to click cannot be switched off"
+shell settings set kbSecond '""'
+shell settings set kbLayout '"de"'
+shell settings set mouseSpeed 50
+shell settings set touchTap true
+sleep 3
+[[ $(option input:kb_layout) != *us* ]] || problem "the second keyboard layout does not go away"
+"$helper" keyboard at || problem "the login screen's keyboard cannot be changed"
+grep -x 'keymap_layout=at' /etc/sddm/avola-weston.ini || problem "the login screen keeps its keyboard"
+"$helper" keyboard de
+"$helper" keyboard nonsense && problem "a keyboard that does not exist is accepted"
+# Night light.
+echo "sunrise and sunset: $(shell system night)"
+shell settings set night '"always"'
+shell settings set nightWarmth 80
+sleep 4
+option decoration:screen_shader
+[[ $(option decoration:screen_shader) == *avola-night-80* ]] || problem "the night light does not start"
+picture night
+shell settings set night '"off"'
+sleep 3
+[[ $(option decoration:screen_shader) != *avola-night* ]] || problem "the night light does not stop"
+# Default programs, programs at login, the terminal, a colour.
+info() { session env HOME="$home" XDG_CURRENT_DESKTOP=Hyprland python3 -B /usr/share/avola/shell/system.py "$@"; }
+info programs
+info program Text firefox.desktop >/dev/null 2>&1
+info program Terminal kitty.desktop | grep -q '"now": "kitty.desktop"' || problem "the terminal cannot be chosen"
+browser=$(info programs | python3 -I -c 'import json,sys; print(next(k["now"] for k in json.load(sys.stdin) if k["kind"] == "Browser"))')
+info program Browser "$browser" >/dev/null || problem "the browser cannot be chosen"
+grep -q "$browser" "$home/.config/mimeapps.list" || problem "the chosen browser is not kept"
+info start-add kitty | grep -q '"on": true' || problem "a program cannot be added to the login"
+info start-set kitty.desktop off | grep -q '"on": false' || problem "a program at login cannot be switched off"
+[[ $(info start-remove kitty.desktop) != *kitty* ]] || problem "a program at login cannot be removed"
+info about
+session env HOME="$home" bash /usr/share/avola/shell/default-terminal.sh >/dev/null 2>&1 &
+sleep 8
+desk clients | grep -q 'class: kitty' || problem "Super+Return would open no terminal"
+session avola-color "100,100 1x1" || problem "the colour picker fails"
+session wl-paste | grep -qE '^#[0-9a-f]{6}$' || problem "the colour picker copies no colour"
+errors=$(desk configerrors)
+[[ -z ${errors//[[:space:]]/} ]] || problem "the System page brings errors: $errors"
+pkill -x kitty
+# Both Claudes through PTLA-portal, as a person would: installed, found, opened.
+home=$(getent passwd test | cut -d: -f6)
+person() { session env HOME="$home" PATH="$home/.local/bin:/usr/bin" "$@"; }
+person timeout 600 /usr/libexec/ptla/backend install claude-code || problem "PTLA-portal cannot install Claude Code"
+person claude --version || problem "Claude Code does not start"
+sleep 2
+[[ $(shell launcher knows avola-claude) == true ]] || problem "the search does not find Claude Code"
+person bash /usr/share/avola/shell/claude-terminal.sh >/dev/null 2>&1 &
+sleep 15
+desk clients | grep -q 'class: avola-claude' || problem "Claude Code does not open in a terminal"
+echo "BOOTCHECK SCREEN code"
+sleep 20
+pkill -x claude
+# Every other way PTLA-portal installs, with real apps. All home installs, because each has a recipe of its own.
+portal() {      # <app> [seconds]
+    local out
+    out=$(person timeout "${2:-600}" /usr/libexec/ptla/backend install "$1" 2>&1)
+    if grep -qE "@@app $1 done" <<<"$out"; then
+        echo "PTLA $1: installed"
+    elif grep -qE 'GitHub (could not be reached|didn.t answer)|rate limit' <<<"$out"; then
+        # GitHub limits how often shared machines such as this one may ask: not our fault.
+        echo "PTLA $1: NOT TESTED, GitHub refused to answer"
+    else
+        problem "PTLA-portal cannot install $1: $(tail -n 3 <<<"$out" | tr '\n' ' ')"
+    fi
+}
+install -d -o test -g test /home/linuxbrew
+# A person at the screen may install from Flathub; this script is not at the screen.
+timeout 900 flatpak install --system -y --noninteractive flathub it.mijorus.gearlever >/dev/null || problem "Gear Lever cannot be installed"
+person timeout 900 avola-brew setup | tail -n 3
+for app in claude-desktop visual-studio-code sublime-text chatgpt proton-pass proton-mail proton-authenticator \
+    perplexity solidcraft gum tmux borgbackup; do
+    portal "$app"
+done
+sleep 3
+# Whatever put an entry into the home folder: the search has to know it.
+entries=$(find "$home/.local/share/applications" -name '*.desktop' -printf '%f\n' | sed 's/\.desktop$//' | sort)
+echo "--- entries: $(tr '\n' ' ' <<<"$entries")"
+for id in $entries; do
+    [[ $(shell launcher knows "$id") == true ]] || problem "the search does not find $id"
+done
+for id in ptla-web-perplexity ptla-tool-gum ptla-tool-tmux ptla-tool-borgbackup; do
+    grep -qx "$id" <<<"$entries" || problem "$id has no entry for the search"
+done
+person bash /usr/share/avola/shell/tool-terminal.sh ptla-tool-borgbackup /home/linuxbrew/.linuxbrew/bin/borg help >/dev/null 2>&1 &
+sleep 8
+desk clients | grep -q 'class: ptla-tool-borgbackup' || problem "a command-line tool does not open in a terminal"
+echo "BOOTCHECK SCREEN tool"
+sleep 20
+desk dispatch "hl.dsp.window.close()"
+# Each home app has to open a window of its own.
+# (A window that closes late must not hide a new one, so the windows are compared one by one.)
+windows() { desk clients -j | grep -o '"address": "[^"]*"' | sort; }
+new_window() { [[ -n $(comm -13 <(echo "$before") <(windows)) ]]; }
+for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail proton-authenticator; do
+    entry="$home/.local/share/applications/avola-$app.desktop"
+    [[ -f $entry ]] || continue
+    before=$(windows)
+    shell launcher start "avola-$app"
+    for (( waited = 0; waited < 60; waited += 5 )); do
+        sleep 5
+        new_window && break
+    done
+    if new_window; then
+        echo "PTLA $app: opens after about $waited s"
+    else
+        problem "$app does not open"
+        find "$home/.cache" "$home/.config" -newer "$entry" -name '*.log' -path '*[Cc]laude*' -exec tail -n 25 {} +
+        journalctl -b --no-pager --since -2min | grep -vE 'setroubleshoot|audit|runuser' | tail -n 40
+    fi
+    if [[ $app == claude-desktop ]]; then sleep 10; echo "BOOTCHECK SCREEN assistant"; sleep 20; fi
+    pkill -f "$home/.local/share/avola/apps/$app/"
+    sleep 4
+done
+# Bazaar, the shop for Flatpaks.
+timeout 900 flatpak install --system -y --noninteractive flathub io.github.kolunmi.Bazaar >/dev/null || problem "Bazaar cannot be installed"
+sleep 3
+[[ $(shell launcher knows io.github.kolunmi.Bazaar) == true ]] || problem "the search does not find Bazaar"
+person flatpak run io.github.kolunmi.Bazaar >/dev/null 2>&1 &
+sleep 40
+desk clients | grep -qi 'bazaar' || problem "Bazaar does not open"
+echo "BOOTCHECK SCREEN bazaar"
+sleep 20
 echo "--- shell log after the tests"
 late=$(find "/run/user/$uid/quickshell" -name '*.log' -type f -exec cat {} + 2>/dev/null)
 echo "$late" | tail -n 40
+grep "rest: " <<<"$late"
+grep -E 'ERROR|TypeError|ReferenceError' <<<"$late" | sort | uniq -c | sort -rn | head -n 20
 grep -qE 'ERROR|TypeError|ReferenceError' <<<"$late" && problem "the shell reports errors after the tests"
+# The second person logs in and gets a desktop of their own.
+rm -f /etc/sddm.conf.d/99-bootcheck.conf
+systemctl restart display-manager.service
+sleep 20
+picture second-login 20
+printf '[Autologin]\nUser=anna\nSession=hyprland.desktop\n' > /etc/sddm.conf.d/99-bootcheck.conf
+systemctl restart display-manager.service
+sleep 60
+pgrep -u anna -x quickshell >/dev/null || problem "the second person gets no desktop"
+picture second-desktop 20
 cat /etc/os-release
 
 if [[ $ok == 1 ]]; then

@@ -9,7 +9,7 @@ FROM ${SET_IMAGE} AS set
 # The shell and the themes, fetched and prepared in a stage that is thrown away.
 FROM quay.io/fedora-ostree-desktops/base-atomic:45 AS art
 # The desktop shell from Avola-OS-Starhaven-Shell, at one fixed commit.
-ARG SHELL_COMMIT=6e8740e5864bfca5da40d5d4ff83917995db0cbb
+ARG SHELL_COMMIT=24af84167e07d9ba4552ceccd1e22742a16488d5
 # Supernova from Avola-Starhaven-Themes, at one fixed commit.
 ARG THEMES_COMMIT=3343ea0a5ab951ba9d74fc0431a0b32e7d97d78d
 COPY build_files/art.sh /tmp/art.sh
@@ -18,7 +18,7 @@ RUN SHELL_COMMIT="${SHELL_COMMIT}" THEMES_COMMIT="${THEMES_COMMIT}" bash /tmp/ar
 # SLIDE, PTLA-portal and PLUG, built in a stage that is thrown away.
 FROM quay.io/fedora-ostree-desktops/base-atomic:45 AS apps
 # From Avola-Starhaven-Apps, at one fixed commit.
-ARG APPS_COMMIT=1ed2a6ea2463df180ae5613620ee05213607de9f
+ARG APPS_COMMIT=30c8f6d9cdf04d1e214ec1fc371d2960c134e9dd
 COPY build_files/apps.sh /tmp/apps.sh
 RUN APPS_COMMIT="${APPS_COMMIT}" bash /tmp/apps.sh
 
