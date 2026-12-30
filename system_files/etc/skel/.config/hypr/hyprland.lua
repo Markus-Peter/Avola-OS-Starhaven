@@ -30,9 +30,8 @@ local function app(name, command)
     return hl.dsp.exec_cmd("bash /usr/share/avola/shell/run-app.sh " .. name .. " " .. command)
 end
 
--- Super+Return opens the terminal, Super+W closes the window.
+-- Super+Return opens the terminal, Super+Q closes the window.
 hl.bind("SUPER + RETURN", hl.dsp.exec_cmd("bash /usr/share/avola/shell/default-terminal.sh"))
-hl.bind("SUPER + W", hl.dsp.window.close())
 
 -- Windows, as in Omarchy.
 hl.bind("SUPER + Q", hl.dsp.window.close())
@@ -47,8 +46,8 @@ hl.bind("SUPER + TAB", hl.dsp.focus({ workspace = "e+1" }))
 hl.bind("ALT + TAB", hl.dsp.window.cycle_next())
 hl.bind("SUPER + S", hl.dsp.workspace.toggle_special("scratch"))
 hl.bind("SUPER + ALT + S", hl.dsp.window.move({ workspace = "special:scratch" }))
--- Super+M: the window goes to the dock. A click there brings it back.
-hl.bind("SUPER + M", hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
+-- Super+W: the window goes to the dock. A click there brings it back.
+hl.bind("SUPER + W", hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
 -- Super and the mouse move and resize floating windows.
 hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
