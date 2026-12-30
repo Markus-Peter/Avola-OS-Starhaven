@@ -449,21 +449,63 @@ desk clients | grep -q 'class: avola-claude' || problem "Claude Code does not op
 echo "BOOTCHECK SCREEN code"
 sleep 20
 pkill -x claude
-# GitHub limits downloads for shared machines such as this one: that is not our fault.
-if person curl -fsSL -o /dev/null https://api.github.com/repos/aaddrick/claude-desktop-debian/releases/latest; then
-    person timeout 900 /usr/libexec/ptla/backend install claude-desktop || problem "PTLA-portal cannot install Claude Desktop"
-    sleep 2
-    [[ $(shell launcher knows avola-claude-desktop) == true ]] || problem "the search does not find Claude Desktop"
-    person "$home/.local/share/avola/apps/claude-desktop/AppRun" > /tmp/claude-desktop.log 2>&1 &
-    sleep 40
-    desk clients | grep -E 'class:|title:'
-    desk clients | grep -E 'class:' | grep -qi 'claude' || { problem "Claude Desktop does not open"; tail -n 40 /tmp/claude-desktop.log; }
-    echo "BOOTCHECK SCREEN assistant"
-    sleep 20
-    pkill -f apps/claude-desktop
-else
-    echo "Claude Desktop not tested: GitHub refused the question for the newest version"
-fi
+# Every other way PTLA-portal installs, with real apps. All home installs, because each has a recipe of its own.
+portal() {      # <app> [seconds]
+    local out
+    out=$(person timeout "${2:-600}" /usr/libexec/ptla/backend install "$1" 2>&1)
+    if grep -qE "@@app $1 done" <<<"$out"; then
+        echo "PTLA $1: installed"
+    elif grep -qE 'GitHub (could not be reached|didn.t answer)|rate limit' <<<"$out"; then
+        # GitHub limits how often shared machines such as this one may ask: not our fault.
+        echo "PTLA $1: NOT TESTED, GitHub refused to answer"
+    else
+        problem "PTLA-portal cannot install $1: $(tail -n 3 <<<"$out" | tr '\n' ' ')"
+    fi
+}
+install -d -o test -g test /home/linuxbrew
+person timeout 900 avola-brew setup | tail -n 3
+for app in claude-desktop visual-studio-code sublime-text chatgpt proton-pass proton-mail proton-authenticator \
+    perplexity solidcraft gum tmux borgbackup; do
+    portal "$app"
+done
+sleep 3
+# Whatever put an entry into the home folder: the search has to know it.
+entries=$(find "$home/.local/share/applications" -name '*.desktop' -printf '%f\n' | sed 's/\.desktop$//' | sort)
+echo "--- entries: $(tr '\n' ' ' <<<"$entries")"
+for id in $entries; do
+    [[ $(shell launcher knows "$id") == true ]] || problem "the search does not find $id"
+done
+for id in ptla-web-perplexity ptla-tool-gum ptla-tool-tmux ptla-tool-borgbackup; do
+    grep -qx "$id" <<<"$entries" || problem "$id has no entry for the search"
+done
+person bash /usr/share/avola/shell/tool-terminal.sh ptla-tool-borgbackup /home/linuxbrew/.linuxbrew/bin/borg help >/dev/null 2>&1 &
+sleep 8
+desk clients | grep -q 'class: ptla-tool-borgbackup' || problem "a command-line tool does not open in a terminal"
+echo "BOOTCHECK SCREEN tool"
+sleep 20
+desk dispatch "hl.dsp.window.close()"
+# Each home app has to open a window of its own.
+windows() { desk clients -j | grep -c '"address"'; }
+for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail proton-authenticator; do
+    entry="$home/.local/share/applications/avola-$app.desktop"
+    [[ -f $entry ]] || continue
+    command=$(sed -n 's/^Exec=//p' "$entry" | head -n 1 | sed 's/ %[a-zA-Z]//g')
+    before=$(windows)
+    person setsid bash -c "exec $command" > "/tmp/$app.log" 2>&1 &
+    for (( waited = 0; waited < 60; waited += 5 )); do
+        sleep 5
+        (( $(windows) > before )) && break
+    done
+    if (( $(windows) > before )); then
+        echo "PTLA $app: opens after about $waited s"
+    else
+        problem "$app does not open"
+        tail -n 25 "/tmp/$app.log"
+    fi
+    if [[ $app == claude-desktop ]]; then sleep 10; echo "BOOTCHECK SCREEN assistant"; sleep 20; fi
+    pkill -f "$home/.local/share/avola/apps/$app/"
+    sleep 4
+done
 # Bazaar, the shop for Flatpaks.
 timeout 900 flatpak install --system -y --noninteractive flathub io.github.kolunmi.Bazaar >/dev/null || problem "Bazaar cannot be installed"
 sleep 3
