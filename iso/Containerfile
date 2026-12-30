@@ -11,6 +11,6 @@ RUN TARGET="${TARGET}" bash /tmp/build-live.sh && rm -rf /tmp/live /tmp/build-li
 # The image that gets installed lies unpacked in the stick's container storage. Its files are
 # the same as the live system's, and the compressed file system keeps equal files only once.
 RUN --mount=type=bind,source=image.oci,target=/run/image.oci \
-    skopeo copy -q oci-archive:/run/image.oci containers-storage:localhost/avola-install:latest && \
+    podman tag "$(podman pull -q oci-archive:/run/image.oci)" localhost/avola-install:latest && \
     podman image exists localhost/avola-install:latest && \
     podman image ls && du -sh /var/lib/containers/storage
