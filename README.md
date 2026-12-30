@@ -16,7 +16,7 @@ Part of **Avola Starhaven**, a Hyprland desktop on Fedora Atomic. Status: first 
 
 **Log in** with the user `test` and the password `test`. This user exists only in this disk file, for the virtual machine. It is not part of the system image.
 
-**In the desktop:** Super (Windows key) + Return opens the terminal, Super + Q closes it. In the terminal, Ctrl+C copies marked text (otherwise it stops the running program) and Ctrl+V pastes. To switch the machine off, type `systemctl poweroff` in the terminal.
+**In the desktop:** Super (Windows key) + Return opens the terminal, Super + W closes it. In the terminal, Ctrl+C copies marked text (otherwise it stops the running program) and Ctrl+V pastes. To switch the machine off, type `systemctl poweroff` in the terminal.
 
 ## What is in the repository
 

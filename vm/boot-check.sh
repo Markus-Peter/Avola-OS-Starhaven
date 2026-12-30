@@ -515,10 +515,10 @@ sleep 8
 desk dispatch "hl.dsp.window.move({ workspace = 'special:minimized', follow = false })"
 sleep 3
 desk clients -j | grep -q 'special:minimized' || problem "a window cannot be minimized"
-# Super+W minimizes, Super+Q closes; no key is given out twice.
+# Super+W closes, Super+Q minimizes; no key is given out twice.
 desk binds -j | jq -r '.[] | select(.mouse | not) | "\(.modmask) \(.submap) \(.key) \(.keycode)"' | sort | uniq -d > /tmp/twice
 [[ ! -s /tmp/twice ]] || problem "keys with two meanings: $(tr '\n' ',' < /tmp/twice)"
-desk binds -j | jq -e 'any(.[]; .modmask == 64 and (.key | ascii_downcase) == "w")' >/dev/null || problem "Super+W is not set"
+desk binds -j | jq -e 'any(.[]; .modmask == 64 and (.key | ascii_downcase) == "q")' >/dev/null || problem "Super+Q is not set"
 # The clock's card: three world clocks in two styles, the pin, the reminder.
 shell settings city 'Sydney|Australia|-33.87|151.21|Australia/Sydney'
 session avola-remind 45 'Boot check: 100 % $HOME' || problem "a reminder cannot be set"
