@@ -51,6 +51,12 @@ grep -q "registry:$TARGET" /usr/share/avola/installer/install.ks
 printf '%%include /usr/share/avola/installer/install.ks\n' > /usr/share/anaconda/interactive-defaults.ks
 
 install -Dm755 "$live/avola-install" /usr/bin/avola-install
+install -Dm755 "$live/avola-install-trace" /usr/libexec/avola-install-trace
+install -Dm644 "$live/avola-install-trace.service" /usr/lib/systemd/system/avola-install-trace.service
+systemctl enable avola-install-trace.service
+# A program that does not want to end must not hold up the restart.
+install -d /etc/systemd/system.conf.d
+printf '[Manager]\nDefaultTimeoutStopSec=10s\n' > /etc/systemd/system.conf.d/50-live.conf
 entry=/usr/share/applications/avola-install.desktop
 install -Dm644 "$live/avola-install.desktop" "$entry"
 desktop-file-validate "$entry"

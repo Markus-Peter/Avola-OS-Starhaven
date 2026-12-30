@@ -1,0 +1,9 @@
+[Unit]
+Description=Keep the live system's log on the new disk
+
+[Service]
+ExecStart=/usr/libexec/avola-install-trace
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
