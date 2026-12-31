@@ -282,7 +282,7 @@ echo 1 > "$light"       # what the Fn keys do
 sleep 5
 [[ $(shell keylight level) == 1 ]] || problem "the slider does not follow the Fn keys: $(shell keylight level)"
 shell settings tab system
-shell panel part keyboard
+shell system part keyboard
 shell panel toggle settings
 sleep 3
 echo "BOOTCHECK SCREEN keylight"
@@ -399,6 +399,18 @@ flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/
 while read -r app; do
     flatpak remote-info --system flathub "$app" >/dev/null || problem "$app is not on Flathub"
 done < /usr/share/avola/flatpaks.txt
+# Many choices right after each other: not one may get lost.
+for n in {1..15}; do
+    shell settings set haloReach $((20 + n))
+    shell settings set nightWarmth $((30 + n))
+    shell settings set nightFrom $((1200 + n))
+    sleep "0.0$((n % 10))"
+    shell settings set kbDelay $((500 + n))
+    sleep 0.4
+    kept=$(jq -c '[.haloReach, .nightWarmth, .nightFrom, .kbDelay]' "$home/.config/avola/shell.json")
+    [[ $kept == "[$((20 + n)),$((30 + n)),$((1200 + n)),$((500 + n))]" ]] || problem "a choice got lost in round $n: $kept"
+done
+shell settings set haloReach 35; shell settings set nightWarmth 40; shell settings set nightFrom 1260; shell settings set kbDelay 600
 # Applets move into the side panels and the dock.
 shell settings place meters p1
 shell settings place clock p3
