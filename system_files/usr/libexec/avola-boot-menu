@@ -14,11 +14,13 @@ if cmp -s "$from/custom.cfg" "$boot/custom.cfg" && diff -rq "$from/theme" "$boot
     echo "the boot menu is up to date"
     exit 0
 fi
-# /boot may be read-only: open it only for this.
-place=$(findmnt -n -o TARGET --target "$boot")
-if [[ ,$(findmnt -n -o OPTIONS --target "$boot"), == *,ro,* ]]; then
+# /boot may be read-only: open it only for this. systemd can lay two mounts over each other
+# there (the first only opens the second), so the last line counts.
+place=$(findmnt -n -o TARGET --target "$boot" | tail -n 1)
+if [[ ,$(findmnt -n -o OPTIONS --target "$boot" | tail -n 1), == *,ro,* ]]; then
     mount -o remount,rw "$place"
-    trap 'mount -o remount,ro "$place" || true' EXIT
+    # Locks only this mount: on some disks /boot is a folder of the whole system's file system.
+    trap 'mount -o remount,bind,ro "$place" || true' EXIT
 fi
 rm -rf "$boot/avola.new"
 cp -r --no-preserve=all "$from/theme" "$boot/avola.new"

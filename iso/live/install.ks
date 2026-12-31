@@ -41,7 +41,7 @@ systemctl set-default graphical.target
 %end
 
 # Our boot menu from the first start on.
-%post --log=/tmp/avola-post-menu.log
+%post
 /usr/libexec/avola-boot-menu
 %end
 

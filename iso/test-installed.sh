@@ -28,8 +28,9 @@ grep -qw rhgb /proc/cmdline || problem "the start-up picture is not switched on"
 grep -E '^(PRETTY_NAME|VARIANT_ID)=' /etc/os-release
 grep -q '^VARIANT_ID=starhaven' /etc/os-release || problem "this is not Avola Starhaven"
 [[ ! -e /usr/share/avola/live ]] || problem "parts of the live system were installed"
-cat /var/log/avola-install/avola-post-menu.log
-grep -q 'the boot menu is new' /var/log/avola-install/avola-post-menu.log || problem "the installer does not set up our boot menu"
+journalctl -b -u avola-boot-menu.service --no-pager -o cat
+# At the first start there was nothing left to do.
+journalctl -b -u avola-boot-menu.service --no-pager -o cat | grep -q 'the boot menu is up to date' || problem "the installer does not set up our boot menu"
 systemctl show -p Result --value avola-boot-menu.service | grep -q success || problem "the boot menu is not kept up to date"
 /usr/libexec/avola-boot-menu | grep -q 'up to date' || problem "our boot menu is not in /boot"
 lsblk -no TYPE | grep -q crypt || problem "the disk is not encrypted"
