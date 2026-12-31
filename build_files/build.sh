@@ -123,7 +123,7 @@ done
 
 for file in \
     /usr/bin/Hyprland /usr/bin/start-hyprland /usr/bin/hyprctl /usr/bin/kitty \
-    /usr/bin/sddm /usr/bin/weston /usr/bin/bootc /usr/bin/bootupctl \
+    /usr/bin/sddm /usr/bin/weston /usr/libexec/avola-login-screen /usr/lib/systemd/system/sddm.service.d/50-avola.conf /usr/bin/bootc /usr/bin/bootupctl \
     /usr/share/wayland-sessions/hyprland.desktop \
     /usr/share/X11/xkb/symbols/de \
     /usr/bin/quickshell /usr/bin/nmcli /usr/bin/pgrep /usr/share/avola/shell/shell.qml \
@@ -132,7 +132,7 @@ for file in \
     /usr/share/sounds/supernova-pulse/stereo/desktop-login.oga \
     /usr/share/avola/themes/{index.json,supernova/theme.json,supernova/preview.jpg,previews/midgard.jpg,previews/avola.jpg} \
     /usr/share/sddm/themes/avola-supernova/background.jpg /usr/bin/python3 /usr/bin/gsettings /usr/bin/pkexec \
-    /usr/share/avola/shell/LockScreen.qml /usr/bin/nautilus /usr/bin/grim /usr/bin/slurp /usr/bin/swappy /usr/bin/wl-copy \
+    /usr/share/avola/shell/LockScreen.qml /usr/bin/nautilus /usr/bin/grim /usr/bin/slurp /usr/bin/swappy /usr/bin/wl-copy /usr/libexec/avola-clip-to-jdownloader \
     /usr/bin/avola-screenshot /etc/skel/.config/swappy/config /usr/bin/avola-caffeine /usr/bin/avola-speakers-awake \
     /usr/bin/cliphist /usr/bin/pw-play /usr/bin/pw-dump /usr/bin/gdbus /usr/bin/firefox /usr/bin/brightnessctl /etc/pam.d/login \
     /etc/skel/.config/hypr/hyprland.lua /etc/xdg/kitty/kitty.conf \

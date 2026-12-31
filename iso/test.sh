@@ -10,6 +10,16 @@ cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"
 monitor() { echo "$1" | sudo socat - "unix-connect:$work/monitor" >/dev/null || true; }
 press() { monitor "sendkey $1"; sleep 1; }
 word() { local i; for (( i = 0; i < ${#1}; i++ )); do monitor "sendkey ${1:i:1}"; sleep 0.3; done; sleep 0.5; }
+# The keyboard in the machine is German: the keys that give these letters there.
+german() {
+    local i key
+    for (( i = 0; i < ${#1}; i++ )); do
+        key=${1:i:1}
+        case $key in y) key=z ;; z) key=y ;; -) key=slash ;; esac
+        monitor "sendkey $key"; sleep 0.3
+    done
+    sleep 0.5
+}
 shot() { monitor "screendump $PWD/iso-$1.png -f png"; sleep 1; }
 
 run() {    # <name> <script for the guest> <what it must say> <most seconds> [more for QEMU]
@@ -47,6 +57,7 @@ UNIT
         press down; press up; press ret
         for try in 1 2 3; do shot "stick-$try"; done
     fi
+    if [[ $name == logintest ]]; then press down; press down; press ret; fi
     if [[ $name == installed ]]; then
         # The blue screen (MOK Manager) waits 10 seconds for a key. Its lists begin at the top.
         sleep 2
@@ -64,7 +75,7 @@ UNIT
             sleep 15
             sudo grep -aq 'ISOTEST start' "$work/$name.log" 2>/dev/null && break
             monitor "screendump $PWD/iso-disk-password-$try.png -f png"
-            word testdisk
+            german zydisk-1
             sleep 1
             monitor "screendump $PWD/iso-disk-typed-$try.png -f png"
             monitor "sendkey ret"
@@ -76,7 +87,7 @@ UNIT
             done_marks+=" $mark"
             sleep 3
             case $mark in
-                login) word test; press ret ;;
+                login) german zy-1; press ret ;;
                 driverkey|driverkey-again) word avolatest12; press ret; word avolatest12; press ret ;;
                 enter|enter-again) press ret ;;
                 escape) press esc ;;
@@ -94,6 +105,8 @@ UNIT
         exit 1
     fi
 }
+run logintest "$here/test-login.sh" 'ISOTEST LOGIN OK' 900 -cdrom "$iso" -boot d -no-reboot
+sudo chmod 666 "$work/disk.qcow2" "$work/vars.fd"
 run live "$here/test-live.sh" 'ISOTEST RESTART' 4800 -cdrom "$iso" -boot d -no-reboot
 sudo chmod 666 "$work/disk.qcow2" "$work/vars.fd"
 run installed "$here/test-installed.sh" 'ISOTEST INSTALLED OK' 1500

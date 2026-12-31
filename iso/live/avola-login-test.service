@@ -1,0 +1,12 @@
+[Unit]
+Description=Login screen test: show the login screen instead of logging in
+ConditionKernelCommandLine=avola.logintest
+After=avola-live-user.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/avola-login-test prepare
+
+[Install]
+WantedBy=multi-user.target

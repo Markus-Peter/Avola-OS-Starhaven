@@ -12,9 +12,12 @@ Rectangle {
     property int session: sessionModel.lastIndex
     property string message: ""
 
+    // Click your name; only a computer without a list of people asks for it.
+    readonly property string who: people.count > 0 ? (people.currentItem ? people.currentItem.login : "") : user.text
+
     function login() {
         message = "";
-        sddm.login(user.text, password.text, session);
+        sddm.login(who, password.text, session);
     }
     Connections {
         target: sddm
@@ -36,9 +39,10 @@ Rectangle {
         property alias input: field
         property alias text: field.text
         property string hint
+        property real room: 18          // kept free at the right end
         width: 320
-        height: 42
-        radius: 21
+        height: 46
+        radius: 23
         color: "#d9060607"
         border.width: 1
         border.color: field.activeFocus ? root.accent : "#26262a"
@@ -46,7 +50,7 @@ Rectangle {
             id: field
             anchors.fill: parent
             anchors.leftMargin: 18
-            anchors.rightMargin: 18
+            anchors.rightMargin: box.room
             verticalAlignment: TextInput.AlignVCenter
             color: root.ink
             font.pixelSize: 16
@@ -78,36 +82,68 @@ Rectangle {
             Timer { running: true; repeat: true; interval: 5000; onTriggered: clock.tick() }
         }
         Text { text: "Avola Starhaven"; color: root.accent; font.pixelSize: 18 }
-        // More than one person: click your name.
-        Flow {
+        ListView {
+            id: people
             width: 320
-            spacing: 8
-            visible: people.count > 1
-            Repeater {
-                id: people
-                model: userModel
+            height: Math.min(count, 4) * 54 - (count > 0 ? 6 : 0)
+            visible: count > 0
+            clip: true
+            spacing: 6
+            model: userModel
+            currentIndex: Math.max(0, userModel.lastIndex)
+            highlightMoveDuration: 0
+            boundsBehavior: Flickable.StopAtBounds
+            delegate: Rectangle {
+                id: person
+                required property int index
+                required property string name
+                required property string realName
+                readonly property string login: name
+                readonly property bool chosen: ListView.isCurrentItem
+                width: 320
+                height: 48
+                radius: 24
+                color: chosen ? "#d92a1113" : hover.containsMouse ? "#d91c1c1f" : "#d9060607"
+                border.width: 1
+                border.color: chosen ? root.accent : "#26262a"
                 Rectangle {
-                    id: person
-                    required property string name
-                    required property string realName
-                    width: who.width + 26
-                    height: 32
-                    radius: 16
-                    color: user.text === name ? root.accent : "#d91c1c1f"
+                    id: badge
+                    x: 7
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 34
+                    height: 34
+                    radius: 17
+                    color: person.chosen ? root.accent : "#26262a"
                     Text {
-                        id: who
                         anchors.centerIn: parent
-                        text: person.realName || person.name
+                        text: (person.realName || person.name).charAt(0).toUpperCase()
                         textFormat: Text.PlainText
-                        color: user.text === person.name ? "#0a0a0a" : root.ink
-                        font.pixelSize: 13
+                        color: person.chosen ? "#0a0a0a" : root.ink
+                        font.pixelSize: 16
+                        font.bold: true
                     }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {
-                            user.text = person.name;
-                            password.input.forceActiveFocus();
-                        }
+                }
+                Text {
+                    anchors.left: badge.right
+                    anchors.leftMargin: 12
+                    anchors.right: parent.right
+                    anchors.rightMargin: 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: person.realName || person.name
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: root.ink
+                    font.pixelSize: 16
+                }
+                MouseArea {
+                    id: hover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: {
+                        if (!person.chosen) password.text = "";
+                        root.message = "";
+                        people.currentIndex = person.index;
+                        password.input.forceActiveFocus();
                     }
                 }
             }
@@ -115,40 +151,92 @@ Rectangle {
         Box {
             id: user
             hint: "User name"
-            text: userModel.lastUser
+            visible: people.count === 0
             input.KeyNavigation.tab: password.input
         }
         Box {
             id: password
+            property bool shown: false
             hint: "Password"
-            input.echoMode: TextInput.Password
-            input.KeyNavigation.tab: user.input
+            room: 98
+            input.echoMode: shown ? TextInput.Normal : TextInput.Password
+            input.Keys.onUpPressed: people.decrementCurrentIndex()
+            input.Keys.onDownPressed: people.incrementCurrentIndex()
+            Text {
+                anchors.right: enter.left
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                visible: password.text !== ""
+                text: password.shown ? "Hide" : "Show"
+                color: root.ink
+                opacity: 0.7
+                font.pixelSize: 12
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -8
+                    onClicked: {
+                        password.shown = !password.shown;
+                        password.input.forceActiveFocus();
+                    }
+                }
+            }
+            // The same as the Enter key.
+            Rectangle {
+                id: enter
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                width: 34
+                height: 34
+                radius: 17
+                color: press.containsMouse ? Qt.lighter(root.accent, 1.2) : root.accent
+                Canvas {
+                    anchors.centerIn: parent
+                    width: 16
+                    height: 16
+                    onPaint: {
+                        const c = getContext("2d");
+                        c.strokeStyle = "#0a0a0a";
+                        c.lineWidth = 2.2;
+                        c.lineCap = c.lineJoin = "round";
+                        c.beginPath();
+                        c.moveTo(2, 8); c.lineTo(14, 8);
+                        c.moveTo(9, 3); c.lineTo(14, 8); c.lineTo(9, 13);
+                        c.stroke();
+                    }
+                }
+                MouseArea {
+                    id: press
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: root.login()
+                }
+            }
         }
         Text { text: root.message; color: "#f6c453"; font.pixelSize: 13 }
         Row {
             spacing: 8
             Repeater {
-                model: [["Log in", 0], ["Sleep", 1], ["Restart", 2], ["Shut down", 3]]
+                model: [["Sleep", 1], ["Restart", 2], ["Shut down", 3]]
                 Rectangle {
                     id: button
                     required property var modelData
                     width: label.width + 26
                     height: 32
                     radius: 16
-                    color: modelData[1] === 0 ? root.accent : "#d91c1c1f"
+                    color: "#d91c1c1f"
                     Text {
                         id: label
                         anchors.centerIn: parent
                         text: button.modelData[0]
-                        color: button.modelData[1] === 0 ? "#0a0a0a" : root.ink
+                        color: root.ink
                         font.pixelSize: 13
                     }
                     MouseArea {
                         anchors.fill: parent
                         onClicked: {
                             const what = button.modelData[1];
-                            if (what === 0) root.login();
-                            else if (what === 1) sddm.suspend();
+                            if (what === 1) sddm.suspend();
                             else if (what === 2) sddm.reboot();
                             else sddm.powerOff();
                         }
@@ -158,9 +246,5 @@ Rectangle {
         }
     }
 
-    Component.onCompleted: {
-        // Nobody has logged in yet and there is only one person: the name is clear.
-        if (user.text === "" && people.count === 1) user.text = people.itemAt(0).name;
-        (user.text === "" ? user.input : password.input).forceActiveFocus();
-    }
+    Component.onCompleted: (people.count > 0 ? password.input : user.input).forceActiveFocus()
 }

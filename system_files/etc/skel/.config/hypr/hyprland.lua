@@ -95,6 +95,8 @@ hl.bind("SUPER + CTRL + V", panel("clipboard"))
 -- What is copied is remembered for Super+Ctrl+V.
 hl.on("hyprland.start", function()
     hl.exec_cmd("wl-paste --watch cliphist store")
+    -- Copied links go to JDownloader, if it is running.
+    hl.exec_cmd("wl-paste --type text --watch /usr/libexec/avola-clip-to-jdownloader")
 end)
 
 -- The laptop's sound and brightness keys.

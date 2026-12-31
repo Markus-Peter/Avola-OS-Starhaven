@@ -1,0 +1,31 @@
+#!/usr/bin/python3 -I
+"""Copied links go to JDownloader, also while it is in the background.
+
+`wl-paste --type text --watch` (hyprland.lua) starts this for every copy, with the text on
+the input. Links go to JDownloader's Click'n'Load port, on this computer only. If JDownloader
+is not running, nothing happens.
+"""
+import os
+import re
+import sys
+import urllib.parse
+import urllib.request
+
+MAX_TEXT = 20000  # whole documents are not meant
+
+# Password managers mark what they copy.
+if os.environ.get("CLIPBOARD_STATE", "data") != "data":
+    sys.exit()
+text = sys.stdin.buffer.read(MAX_TEXT + 1)
+if len(text) > MAX_TEXT:
+    sys.exit()
+found = re.findall(r"https?://[^\s<>\"'`]+", text.decode(errors="replace"))
+links = list(dict.fromkeys(link.rstrip(".,;:)]}>") for link in found))
+if links:
+    data = urllib.parse.urlencode({"urls": "\r\n".join(links), "source": "Avola clipboard"}).encode()
+    # No proxy: the links stay on this computer.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        opener.open("http://127.0.0.1:9666/flash/add", data=data, timeout=3).read()
+    except OSError:
+        pass  # JDownloader is not running

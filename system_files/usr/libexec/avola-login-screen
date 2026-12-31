@@ -1,0 +1,37 @@
+#!/usr/bin/bash
+# Starts Weston, which draws the login screen. On real computers the start-up picture (Plymouth)
+# can hold the graphics card up to a second longer than it says. Weston then ends at once and SDDM
+# stays without a login screen, a black picture for ever. So: wait, and start again if need be.
+set -u
+if [[ ${1:-} == --wait ]]; then    # before SDDM starts: until the start-up picture is really gone
+    for (( i = 0; i < 100; i++ )); do
+        if ! pgrep -x plymouthd >/dev/null; then
+            echo "The start-up picture let go of the screen after $(( i * 100 )) ms."
+            exit 0
+        fi
+        sleep 0.1
+    done
+    echo "The start-up picture does not let go of the screen, it is ended now."
+    pkill -KILL -x plymouthd
+    exit 0
+fi
+
+child=0 stop=0
+trap 'stop=1; (( child )) && kill -TERM "$child" 2>/dev/null' TERM INT HUP
+for (( try = 1; try <= 30; try++ )); do
+    began=$EPOCHSECONDS
+    more=()
+    # The last tries draw without the graphics chip's help, slower but with less that can fail.
+    (( try > 24 )) && more=(--renderer=pixman)
+    weston --shell=kiosk --config=/etc/sddm/avola-weston.ini "${more[@]}" &
+    child=$!
+    wait "$child"; code=$?
+    (( stop )) && { wait "$child" 2>/dev/null; exit 0; }
+    # It ran for a while, so this was no failed start.
+    (( EPOCHSECONDS - began >= 5 )) && exit "$code"
+    echo "Login screen: try $try ended with code $code, once more." >&2
+    child=0
+    sleep 0.3
+done
+echo "Login screen: it does not start." >&2
+exit 1

@@ -32,6 +32,32 @@ id test >/dev/null || problem "the test user is missing"
 # A picture of the login screen.
 echo "BOOTCHECK SCREEN login"
 sleep 20
+# On real computers the start-up picture can hold the graphics card a moment too long. Weston gives up then.
+cat > /run/hold.py <<'HOLD'
+import fcntl, glob, os, time
+cards = [os.open(card, os.O_RDWR) for card in glob.glob("/dev/dri/card*")]
+for card in cards:
+    fcntl.ioctl(card, 0x641E, 0)  # DRM_IOCTL_SET_MASTER
+print("the graphics card is busy", flush=True)
+time.sleep(4)
+HOLD
+systemctl stop display-manager.service
+sleep 2
+began=$(date '+%F %T')
+python3 /run/hold.py &
+sleep 1
+systemctl start display-manager.service
+sleep 10
+journalctl --since "$began" --no-pager | grep -E 'Login screen:|start-up picture|resource busy' | cut -c1-200 | tail -n 5
+journalctl --since "$began" --no-pager | grep -q 'Login screen: try' || problem "the test with a busy graphics card tested nothing"
+pgrep -x sddm-greeter-qt >/dev/null && pgrep -x weston >/dev/null || problem "no login screen if the graphics card is busy for a moment"
+# And until the start-up picture is gone, nothing starts.
+printf '#!/usr/bin/bash\nsleep 3\n:\n' > /run/plymouthd
+chmod 755 /run/plymouthd
+/run/plymouthd &
+SECONDS=0
+/usr/libexec/avola-login-screen --wait
+(( SECONDS >= 2 )) || problem "the login screen does not wait for the start-up picture"
 # Log the test user into Hyprland and see whether the shell comes up.
 printf '[Autologin]\nUser=test\nSession=hyprland.desktop\n' > /etc/sddm.conf.d/99-bootcheck.conf
 systemctl restart display-manager.service
@@ -513,6 +539,21 @@ session systemctl --user is-active --quiet avola-speakers-awake.service && probl
 session wl-copy "starhaven clipboard"
 sleep 3
 session cliphist list | grep -q 'starhaven clipboard' || problem "the clipboard history stays empty"
+# A copied link reaches JDownloader's port (a small stand-in listens there).
+cat > /run/jd.py <<'JD'
+import http.server
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        open("/run/jd.txt", "ab").write(self.path.encode() + b" " + self.rfile.read(int(self.headers["Content-Length"])) + b"\n")
+        self.send_response(200); self.end_headers()
+http.server.HTTPServer(("127.0.0.1", 9666), H).serve_forever()
+JD
+python3 -I /run/jd.py & jd=$!
+sleep 1
+session wl-copy "see https://example.org/file.zip, thanks"
+sleep 3
+kill "$jd"
+grep -q '^/flash/add urls=https%3A%2F%2Fexample.org%2Ffile.zip&' /run/jd.txt || problem "a copied link does not reach JDownloader"
 # The programs got Supernova's colours and pointer.
 home=$(getent passwd test | cut -d: -f6)
 grep -q '^background' "$home/.config/avola/kitty.conf" || problem "the terminal got no colours"
