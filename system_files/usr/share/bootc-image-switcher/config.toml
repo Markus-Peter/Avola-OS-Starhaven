@@ -1,7 +1,8 @@
 # SLIDE's settings. Your own go to /etc/bootc-image-switcher/config.toml
 registry = "ghcr.io/markus-peter"
 base     = "fedora"
-channels = ["dev", "testing", "stable"]
+# testing: every build that passed its tests. stable: the ones Markus has tried and approved.
+channels = ["testing", "stable"]
 reboot_command = ["systemctl", "reboot"]
 
 [images]

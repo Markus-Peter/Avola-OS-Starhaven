@@ -1,0 +1,44 @@
+name: Release as stable
+
+# Moves a tested build to "stable", the channel of installed computers. Nothing is built again; the
+# signature belongs to the image. Only started by hand, after Markus has tried the build and said yes.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, for example 45.20261231 (or testing)"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/markus-peter/avola-os-starhaven-tuxedo
+
+concurrency:
+  group: promote
+
+jobs:
+  stable:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Move the channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ $VERSION =~ ^(testing|45\.[0-9]{8}(\.[0-9]+)?)$ ]] || { echo "::error::This is not a version"; exit 1; }
+          skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          source release/signed.sh
+          digest=$(skopeo inspect --format '{{.Digest}}' "docker://$IMAGE:$VERSION")
+          number=$(skopeo inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "docker://$IMAGE@$digest")
+          move "$digest" stable
+          echo "stable is now $number ($digest)" | tee -a "$GITHUB_STEP_SUMMARY"

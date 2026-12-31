@@ -72,7 +72,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("avola-autostart")
     -- Dictation and file search. Dictation waits for the first Super+A if it has no speech model yet.
     hl.exec_cmd("sleep 2; systemctl --user start voxtype.service; systemctl --user start localsearch-3.service")
-    hl.exec_cmd("quickshell -p " .. shell)
+    hl.exec_cmd("bash " .. shell .. "/start.sh")
 end)
 hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("quickshell ipc -p " .. shell .. " call launcher toggle"))
 
@@ -101,6 +101,8 @@ hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ to
 hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), { locked = true })
 hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl set 5%+"), held)
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl set 5%-"), held)
+hl.bind("XF86KbdBrightnessUp", hl.dsp.exec_cmd("quickshell ipc -p /usr/share/avola/shell call keylight step 1"), held)
+hl.bind("XF86KbdBrightnessDown", hl.dsp.exec_cmd("quickshell ipc -p /usr/share/avola/shell call keylight step -- -1"), held)
 
 -- Workspaces, as in Omarchy.
 for i = 1, 4 do

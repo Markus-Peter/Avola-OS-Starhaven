@@ -27,7 +27,7 @@ touch /usr/share/avola/live
 
 # Nothing updates or sets itself up in a system that is gone after switching off.
 for unit in avola-flathub.timer bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer rpm-ostree-countme.timer \
-    fwupd-refresh.timer bootloader-update.service bootc-image-switcher-expire.timer tailscaled.service docker.socket; do
+    fwupd-refresh.timer avola-gpu-memory.service bootloader-update.service bootc-image-switcher-expire.timer tailscaled.service docker.socket; do
     systemctl disable "$unit" 2>/dev/null || true
 done
 systemctl --global disable avola-app-update.timer avola-dropbox-download.service
@@ -47,7 +47,7 @@ done
 sed "s/@BASE@/$base/" "$live/anaconda.conf" > /etc/anaconda/profile.d/avola-starhaven.conf
 install -d /usr/share/avola/installer
 sed "s|@TARGET@|$TARGET|g" "$live/install.ks" > /usr/share/avola/installer/install.ks
-grep -q "registry:$TARGET" /usr/share/avola/installer/install.ks
+grep -q "signed:docker://$TARGET" /usr/share/avola/installer/install.ks
 printf '%%include /usr/share/avola/installer/install.ks\n' > /usr/share/anaconda/interactive-defaults.ks
 
 install -Dm755 "$live/avola-install" /usr/bin/avola-install

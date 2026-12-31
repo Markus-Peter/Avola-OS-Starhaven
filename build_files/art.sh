@@ -32,7 +32,14 @@ for shader in accent glow night motion particles; do
     /usr/lib64/qt6/bin/qsb --qt6 -o "/out/usr/share/avola/shell/$shader.frag.qsb" "/out/usr/share/avola/shell/$shader.frag"
 done
 
-cp -r /tmp/themes/{supernova,midgard,avola} /out/usr/share/avola/themes/
+# Supernova is part of the system. The others can be loaded in the settings: the list with their
+# checksums and a small picture of each lie here.
+cp -r /tmp/themes/supernova /tmp/themes/index.json /out/usr/share/avola/themes/
+mkdir /out/usr/share/avola/themes/previews
+for preview in /tmp/themes/*/preview.jpg; do
+    name=$(basename "$(dirname "$preview")")
+    magick "$preview" -resize 640 -strip -quality 85 "/out/usr/share/avola/themes/previews/$name.jpg"
+done
 # Programs look for sounds in one common folder; the themes keep a link.
 for sounds in /out/usr/share/avola/themes/*/sounds/*/; do
     name=$(basename "$sounds")

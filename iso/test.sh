@@ -8,6 +8,9 @@ work=$(mktemp -d)
 qemu-img create -q -f qcow2 "$work/disk.qcow2" 50G
 cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"
 monitor() { echo "$1" | sudo socat - "unix-connect:$work/monitor" >/dev/null || true; }
+press() { monitor "sendkey $1"; sleep 1; }
+word() { local i; for (( i = 0; i < ${#1}; i++ )); do monitor "sendkey ${1:i:1}"; sleep 0.3; done; sleep 0.5; }
+shot() { monitor "screendump $PWD/iso-$1.png -f png"; sleep 1; }
 
 run() {    # <name> <script for the guest> <what it must say> <most seconds> [more for QEMU]
     local name=$1 script=$2 wanted=$3 limit=$4 done_marks="" mark
@@ -41,13 +44,21 @@ UNIT
     sleep 6
     monitor "screendump $PWD/iso-$name-menu.png -f png"
     if [[ $name == installed ]]; then
+        # The blue screen (MOK Manager) waits 10 seconds for a key. Its lists begin at the top.
+        sleep 2
+        press down; shot blue-1
+        press down; press ret; shot blue-2
+        press down; press ret; shot blue-3
+        press down; press ret; shot blue-4
+        word avolatest12; press ret; shot blue-5
+        press ret
         # The disk is encrypted: the start-up picture asks for its password.
         # Nothing in the guest can tell us when, so look and type until the system starts.
         for try in 1 2 3 4 5 6 7 8; do
             sleep 15
             sudo grep -aq 'ISOTEST start' "$work/$name.log" 2>/dev/null && break
             monitor "screendump $PWD/iso-disk-password-$try.png -f png"
-            for key in t e s t d i s k; do monitor "sendkey $key"; sleep 0.3; done
+            word testdisk
             sleep 1
             monitor "screendump $PWD/iso-disk-typed-$try.png -f png"
             monitor "sendkey ret"
@@ -58,11 +69,12 @@ UNIT
             [[ " $done_marks " == *" $mark "* ]] && continue
             done_marks+=" $mark"
             sleep 3
-            if [[ $mark == login ]]; then
-                for key in t e s t ret; do monitor "sendkey $key"; sleep 0.3; done
-            else
-                monitor "screendump $PWD/iso-$mark.png -f png"
-            fi
+            case $mark in
+                login) word test; press ret ;;
+                driverkey) word avolatest12; press ret; word avolatest12; press ret ;;
+                enter) press ret ;;
+                *) shot "$mark" ;;
+            esac
         done
         sleep 3
     done

@@ -171,6 +171,12 @@ sleep 15
 session wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
 session wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0
 shell panel toggle sound
+# Two themes are not part of the system: loaded from our own place, as with the button.
+own() { session python3 -B /usr/share/avola/shell/themes.py "$@"; }
+[[ $(own list | jq -r '[.themes[] | select(.here) | .id] | join(" ")') == supernova ]] || problem "more than Supernova is part of the system"
+for name in avola midgard; do
+    own install "$name" > /dev/null || problem "the theme $name cannot be loaded"
+done
 # The themes: each one with its picture; many choices at once must all be kept.
 for name in avola midgard supernova midgard; do
     shell settings theme "$name"
@@ -189,17 +195,54 @@ echo "BOOTCHECK SCREEN avola"
 sleep 15
 [[ $(shell settings themeNow) == *"/themes/avola arches"* ]] || problem "the theme goes back by itself"
 shell settings theme supernova
-sleep 4
+sleep 6
+# Folders in the accent colour, with a sign for what is inside. Files follows a new theme while open.
+folders() { session gsettings get org.gnome.desktop.interface icon-theme | tr -d "'"; }
+before=$(folders)
+[[ $before == avola-folders-* && -s $home/.local/share/icons/$before/places/scalable/folder-music.svg ]] || problem "the folders are not ours: $before"
+pkill -x satty      # the window of the screenshot would cover the folders and the dock
+session mkdir -p "$home/Projects"
+session xdg-user-dirs-update
+session nautilus --new-window "$home" >/dev/null 2>&1 &
+sleep 12
+echo "BOOTCHECK SCREEN folders"
+sleep 15
+shell settings theme midgard
+sleep 8
+after=$(folders)
+[[ $after == avola-folders-* && $after != "$before" ]] || problem "the folders do not follow the theme: $before, $after"
+echo "BOOTCHECK SCREEN folders-midgard"
+sleep 15
+session nautilus -q
+# App icons in the theme's colours, as PTLA-portal draws them: dock and search must take them at
+# once, follow a new theme, and go back.
+state=$home/.local/state/avola/icons.json
+[[ $(shell launcher picture kitty) == image://* ]] || problem "kitty has a coloured icon before it was asked for"
+session bash -c "echo '{\"mode\":\"theme\",\"scope\":\"all\"}' > '$state'"
+session timeout 90 ptla --retint
+sleep 3
+first=$(shell launcher picture kitty)
+[[ $first == file://*/Avola-Tinted-* ]] || problem "the dock does not take the coloured icons: $first"
+echo "BOOTCHECK SCREEN coloured-icons"
+sleep 15
+shell settings theme supernova
+for _ in {1..30}; do second=$(shell launcher picture kitty); [[ ${second%\?*} == "${first%\?*}" ]] || break; sleep 2; done
+[[ $second == file://*/Avola-Tinted-* && ${second%\?*} != "${first%\?*}" ]] || problem "the coloured icons do not follow the theme: $first, $second"
+[[ $(jq -r .base "$state") == avola-folders-* ]] || problem "coloured icons lose our folders: $(jq -r .base "$state")"
+session gsettings set org.gnome.desktop.interface icon-theme "$(jq -r .base "$state")"
+session bash -c "echo '{\"mode\":\"original\"}' > '$state'"
+sleep 3
+[[ $(shell launcher picture kitty) == image://* ]] || problem "the original icons do not come back"
 # Loading a theme: from a list of our own, and one that was tampered with.
 work=$(mktemp -d); mkdir "$work/testnova"
-cp -r /usr/share/avola/themes/avola/{wallpapers,preview.jpg} "$work/testnova/"
-sed '0,/"id": "avola"/s//"id": "testnova"/' /usr/share/avola/themes/avola/theme.json > "$work/testnova/theme.json"
+cp -r "$home"/.local/share/avola/themes/avola/{wallpapers,preview.jpg} "$work/testnova/"
+sed '0,/"id": "avola"/s//"id": "testnova"/' "$home/.local/share/avola/themes/avola/theme.json" > "$work/testnova/theme.json"
 tar -czf "$work/t.tar.gz" -C "$work" testnova
 offer() {
     printf '{"format":"starhaven-themes-1","themes":[{"id":"testnova","name":"Testnova","version":"%s","description":"","package":"file://%s/t.tar.gz","bytes":%s,"sha256":"%s"}]}' \
         "$(jq -r .version "$work/testnova/theme.json")" "$work" "$(stat -c %s "$work/t.tar.gz")" "$1" > "$work/index.json"
 }
-themes() { session env AVOLA_THEME_LIST="file://$work/index.json" python3 -B /usr/share/avola/shell/themes.py "$@"; }
+themes() { session env AVOLA_THEME_LIST="$work/index.json" python3 -B /usr/share/avola/shell/themes.py "$@"; }
 chmod -R a+rX "$work"
 offer "$(printf '0%.0s' {1..64})"
 themes install testnova && problem "a theme with a wrong checksum is taken"
@@ -211,8 +254,47 @@ sleep 3
 shell settings theme supernova
 sleep 1
 themes remove testnova >/dev/null || problem "a theme cannot be removed"
-rm -f "$home/.cache/avola/themes.json"
+for name in avola midgard; do
+    own remove "$name" > /dev/null || problem "the theme $name cannot be removed"
+done
+[[ ! -e $home/.local/share/avola/themes/midgard ]] || problem "Midgard is still there"
 rm -rf "$work"
+# The light under the keys, with one that Linux pretends to have.
+modprobe uleds || problem "no pretended light"
+python3 -I - <<'PY' &
+import struct, time
+light = open("/dev/uleds", "r+b", buffering=0)
+light.write(struct.pack("64si", b"test::kbd_backlight", 4))
+time.sleep(150)
+PY
+sleep 3
+light=/sys/class/leds/test::kbd_backlight/brightness
+shell keylight find
+sleep 4
+[[ $(shell keylight level) == 0 ]] || problem "the keyboard light is not found: $(shell keylight level)"
+shell keylight step 3
+sleep 2
+[[ $(cat "$light") == 3 ]] || problem "the slider does not change the keyboard light: $(cat "$light")"
+echo 0 > "$light"       # what TUXEDO's service may do right after the login
+sleep 6
+[[ $(cat "$light") == 3 ]] || problem "the chosen keyboard light does not come back: $(cat "$light")"
+sleep 20
+echo 1 > "$light"       # what the Fn keys do
+sleep 5
+[[ $(shell keylight level) == 1 ]] || problem "the slider does not follow the Fn keys: $(shell keylight level)"
+shell settings tab system
+shell system part keyboard
+shell panel toggle settings
+sleep 3
+echo "BOOTCHECK SCREEN keylight"
+sleep 15
+shell panel toggle settings
+# The drivers for the laptop, and what a new computer trusts.
+systemctl is-enabled tccd rpm-ostreed-automatic.timer || problem "TUXEDO's service or the updates are off"
+modinfo -F signer tuxedo_keyboard | grep 'Avola Starhaven' || problem "the TUXEDO drivers are not signed with our key"
+jq -c '.transports.docker' /etc/containers/policy.json
+timeout 60 skopeo inspect docker://quay.io/libpod/busybox:latest >/dev/null || problem "other images cannot be read"
+[[ $(shell launcher knows org.gnome.SimpleScan) == true ]] || problem "the scanning program is missing"
 # Every program in the search has its picture.
 plain=$(shell launcher plain)
 echo "programs without a picture: $plain"
@@ -318,6 +400,18 @@ flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/
 while read -r app; do
     flatpak remote-info --system flathub "$app" >/dev/null || problem "$app is not on Flathub"
 done < /usr/share/avola/flatpaks.txt
+# Many choices right after each other: not one may get lost.
+for n in {1..15}; do
+    shell settings set haloReach $((20 + n))
+    shell settings set nightWarmth $((30 + n))
+    shell settings set nightFrom $((1200 + n))
+    sleep "0.0$((n % 10))"
+    shell settings set kbDelay $((500 + n))
+    sleep 0.4
+    kept=$(jq -c '[.haloReach, .nightWarmth, .nightFrom, .kbDelay]' "$home/.config/avola/shell.json")
+    [[ $kept == "[$((20 + n)),$((30 + n)),$((1200 + n)),$((500 + n))]" ]] || problem "a choice got lost in round $n: $kept"
+done
+shell settings set haloReach 35; shell settings set nightWarmth 40; shell settings set nightFrom 1260; shell settings set kbDelay 600
 # Applets move into the side panels and the dock.
 shell settings place meters p1
 shell settings place clock p3

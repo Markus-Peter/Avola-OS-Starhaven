@@ -1,0 +1,13 @@
+# Local AI models may use more of the memory when the only graphics chip is part of an AMD
+# processor. Once per computer; what the user sets or resets later stays. Counts from the next start.
+[Unit]
+Description=Memory for the graphics chip, for local AI
+ConditionPathExists=!/var/lib/avola/gpu-memory-auto.done
+After=local-fs.target rpm-ostreed.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/avola-gpu-memory auto --first-boot
+
+[Install]
+WantedBy=multi-user.target
