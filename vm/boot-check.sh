@@ -171,6 +171,12 @@ sleep 15
 session wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
 session wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0
 shell panel toggle sound
+# Two themes are not part of the system: loaded from our own place, as with the button.
+own() { session python3 -B /usr/share/avola/shell/themes.py "$@"; }
+[[ $(own list | jq -r '[.themes[] | select(.here) | .id] | join(" ")') == supernova ]] || problem "more than Supernova is part of the system"
+for name in avola midgard; do
+    own install "$name" > /dev/null || problem "the theme $name cannot be loaded"
+done
 # The themes: each one with its picture; many choices at once must all be kept.
 for name in avola midgard supernova midgard; do
     shell settings theme "$name"
@@ -192,14 +198,14 @@ shell settings theme supernova
 sleep 4
 # Loading a theme: from a list of our own, and one that was tampered with.
 work=$(mktemp -d); mkdir "$work/testnova"
-cp -r /usr/share/avola/themes/avola/{wallpapers,preview.jpg} "$work/testnova/"
-sed '0,/"id": "avola"/s//"id": "testnova"/' /usr/share/avola/themes/avola/theme.json > "$work/testnova/theme.json"
+cp -r "$home"/.local/share/avola/themes/avola/{wallpapers,preview.jpg} "$work/testnova/"
+sed '0,/"id": "avola"/s//"id": "testnova"/' "$home/.local/share/avola/themes/avola/theme.json" > "$work/testnova/theme.json"
 tar -czf "$work/t.tar.gz" -C "$work" testnova
 offer() {
     printf '{"format":"starhaven-themes-1","themes":[{"id":"testnova","name":"Testnova","version":"%s","description":"","package":"file://%s/t.tar.gz","bytes":%s,"sha256":"%s"}]}' \
         "$(jq -r .version "$work/testnova/theme.json")" "$work" "$(stat -c %s "$work/t.tar.gz")" "$1" > "$work/index.json"
 }
-themes() { session env AVOLA_THEME_LIST="file://$work/index.json" python3 -B /usr/share/avola/shell/themes.py "$@"; }
+themes() { session env AVOLA_THEME_LIST="$work/index.json" python3 -B /usr/share/avola/shell/themes.py "$@"; }
 chmod -R a+rX "$work"
 offer "$(printf '0%.0s' {1..64})"
 themes install testnova && problem "a theme with a wrong checksum is taken"
@@ -211,7 +217,10 @@ sleep 3
 shell settings theme supernova
 sleep 1
 themes remove testnova >/dev/null || problem "a theme cannot be removed"
-rm -f "$home/.cache/avola/themes.json"
+for name in avola midgard; do
+    own remove "$name" > /dev/null || problem "the theme $name cannot be removed"
+done
+[[ ! -e $home/.local/share/avola/themes/midgard ]] || problem "Midgard is still there"
 rm -rf "$work"
 # Every program in the search has its picture.
 plain=$(shell launcher plain)
