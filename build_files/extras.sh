@@ -142,7 +142,7 @@ service=/usr/lib/opt/tuxedo-control-center/resources/dist/tuxedo-control-center/
 echo karg > /usr/share/avola/gpu-memory-method
 [[ $(AVOLA_GPU_MEMORY_MEMTOTAL_KIB=97937818 avola-gpu-memory auto --dry-run) == 19587563 ]] || fail "avola-gpu-memory calculates wrongly"
 [[ $(AVOLA_GPU_MEMORY_MEMTOTAL_KIB=33554432 avola-gpu-memory auto --dry-run) == default ]] || fail "avola-gpu-memory calculates wrongly"
-systemctl enable avola-gpu-memory.service
+systemctl enable avola-gpu-memory.service avola-boot-menu.service
 
 # --- Checks ------------------------------------------------------------------------------
 cat /usr/share/thumbnailers/*.thumbnailer > /tmp/thumbnailers

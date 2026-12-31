@@ -18,23 +18,43 @@ as_live() {
     runuser -u liveuser -- env XDG_RUNTIME_DIR="/run/user/$uid" HYPRLAND_INSTANCE_SIGNATURE="$instance" \
         WAYLAND_DISPLAY=wayland-1 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
 }
-asking() { [[ $(as_live quickshell ipc -p /usr/share/avola/shell call driverkey open 2>/dev/null) == true ]]; }
-# Secure Boot is on, so before the installer comes the password for the driver key.
-for (( waited = 0; waited < 240; waited += 5 )); do asking && break; sleep 5; done
-if asking; then
-    sleep 20
-    picture driver-key
-    echo "ISOTEST TYPE driverkey"
-    sleep 30
-    compgen -G '/sys/firmware/efi/efivars/MokNew-*' >/dev/null || problem "the driver key was not handed to the computer"
-    mokutil --list-new | grep 'Subject:'
-    picture driver-key-set
-    echo "ISOTEST TYPE enter"
+ipc() { as_live quickshell ipc -p /usr/share/avola/shell call "$@" 2>/dev/null; }
+asking() { [[ $(ipc driverkey open) == true ]]; }
+requested() { compgen -G '/sys/firmware/efi/efivars/MokNew-*' >/dev/null; }
+until_true() { local waited; for (( waited = 0; waited < $1; waited += 2 )); do "${@:2}" && return; sleep 2; done; return 1; }
+welcoming() { [[ $(ipc stick asking) == true ]]; }
+click() { as_live hyprctl dispatch 'hl.dsp.exec_cmd("avola-install")'; }    # what the dock does
+# Types the password for the driver key; the marks need a name of their own each time.
+give_key() {    # <"" or "-again">
+    if ! until_true 60 asking; then problem "nobody asks for the password of the driver key"; return; fi
+    sleep 5
+    [[ -n $1 ]] || picture driver-key
+    echo "ISOTEST TYPE driverkey$1"
+    sleep 25
+    requested || problem "the driver key was not handed to the computer"
+    [[ -n $1 ]] || picture driver-key-set
+    echo "ISOTEST TYPE enter$1"
     sleep 10
     asking && problem "the window for the driver key does not close"
+}
+# First the question: try or install? Escape means try, and nothing may happen then.
+if until_true 240 welcoming; then
+    sleep 15
+    picture try-install
+    echo "ISOTEST TYPE escape"
+    sleep 12
+    welcoming && problem "the question try or install does not close"
+    asking && problem "trying asks for a password"
+    requested && problem "trying asks the computer for something"
+    pgrep -f 'bin/anaconda' >/dev/null && problem "trying opens the installer"
+    pgrep -f /usr/bin/avola-install >/dev/null && problem "trying leaves the installer waiting"
+    picture trying
 else
-    problem "nobody asks for the password of the driver key"
+    problem "nobody asks: try or install?"
 fi
+# Then the icon in the dock.
+click
+give_key ""
 for (( waited = 0; waited < 240; waited += 5 )); do
     pgrep -u liveuser -f anaconda-webui >/dev/null && pgrep -u liveuser firefox >/dev/null && break
     sleep 5
@@ -59,6 +79,9 @@ pkill -f webui-desktop; pkill -u liveuser firefox; pkill -f 'bin/anaconda'
 sleep 10
 pkill -KILL -f 'bin/anaconda|pyanaconda'
 rm -f /run/user/0/anaconda.pid /var/run/anaconda.pid
+# Closed without installing: the computer must not ask about the key at the next start.
+until_true 40 eval '! requested' || problem "the request for the driver key stays although nothing was installed"
+until_true 20 eval '! pgrep -f /usr/bin/avola-install >/dev/null' || problem "the installer cannot be opened again"
 # Open it again, this time so that the test can press and type in the window.
 cat > /run/iso-as <<AS
 #!/usr/bin/bash
@@ -67,7 +90,8 @@ exec runuser -u liveuser -- env HOME=/home/liveuser XDG_RUNTIME_DIR=/run/user/$u
 AS
 chmod 755 /run/iso-as
 /run/iso-as systemctl --user set-environment MOZ_MARIONETTE=1
-/run/iso-as hyprctl dispatch 'hl.dsp.exec_cmd("liveinst")'
+/run/iso-as hyprctl dispatch 'hl.dsp.exec_cmd("avola-install")'
+give_key -again
 if [[ $ok == 1 ]]; then
     if timeout 3600 python3 -u "$CREDENTIALS_DIRECTORY/avola.window" testdisk test; then
         # The button must really restart the computer; the test machine then ends.

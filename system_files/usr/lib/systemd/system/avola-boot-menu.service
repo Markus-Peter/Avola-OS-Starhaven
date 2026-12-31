@@ -1,0 +1,12 @@
+[Unit]
+Description=Avola's look for the boot menu
+RequiresMountsFor=/boot
+ConditionPathIsDirectory=/boot/grub2
+ConditionPathExists=!/usr/share/avola/live
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/avola-boot-menu
+
+[Install]
+WantedBy=multi-user.target

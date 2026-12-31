@@ -40,6 +40,16 @@ efibootmgr
 systemctl set-default graphical.target
 %end
 
+# Our boot menu from the first start on.
+%post
+/usr/libexec/avola-boot-menu
+%end
+
+# For avola-install: something was installed, so the request for the driver key stays.
+%post --nochroot
+touch /run/avola-installed
+%end
+
 # The installer's notes stay on the new system, for help later.
 %post --nochroot --log=/tmp/avola-post-logs.log
 set -x

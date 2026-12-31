@@ -62,7 +62,10 @@ install -Dm644 "$live/avola-install.desktop" "$entry"
 desktop-file-validate "$entry"
 # Fedora's own entry would be a second one for the same thing.
 rm -f /usr/share/applications/{liveinst,anaconda}.desktop /etc/xdg/autostart/liveinst-setup.desktop
-install -Dm644 "$entry" /etc/skel/.config/autostart/avola-install.desktop
+install -d /etc/skel/.config/autostart /etc/skel/.config/avola
+sed 's|^Exec=.*|& --ask|' "$entry" > /etc/skel/.config/autostart/avola-install.desktop
+# "Install Avola" stands first in the dock.
+printf '{"pinned": ["avola-install", "kitty", "org.gnome.Nautilus", "org.mozilla.firefox"]}\n' > /etc/skel/.config/avola/shell.json
 # PTLA-portal's welcome belongs to the installed system.
 install -Dm644 /dev/null /etc/skel/.local/state/avola/ptla-startup.off
 
@@ -112,10 +115,10 @@ grub2:
   default: 0
   timeout: 10
   entries:
-    - name: "Avola Starhaven: try or install"
+    - name: "Try or install Avola"
       linux: "/images/pxeboot/vmlinuz $common"
       initrd: "/images/pxeboot/initrd.img"
-    - name: "Avola Starhaven: try or install (safe graphics)"
+    - name: "Try or install (safe graphics)"
       linux: "/images/pxeboot/vmlinuz $common nomodeset"
       initrd: "/images/pxeboot/initrd.img"
 YAML
