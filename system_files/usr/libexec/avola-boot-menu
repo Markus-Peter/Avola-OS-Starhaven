@@ -1,0 +1,30 @@
+#!/usr/bin/bash
+# Puts our menu into GRUB. GRUB reads /boot, which updates of the image never touch, so this runs
+# at every start (avola-boot-menu.service) and once at the end of an installation. It writes
+# /boot/grub2/avola and /boot/grub2/custom.cfg, which Fedora's grub.cfg reads last.
+set -euo pipefail
+from=/usr/share/avola/boot-menu
+boot=/boot/grub2
+[[ -d $boot ]] || { echo "no $boot, nothing to do"; exit 0; }
+if [[ -e $boot/custom.cfg ]] && ! grep -q '^# Avola' "$boot/custom.cfg"; then
+    echo "$boot/custom.cfg is not ours and stays as it is"
+    exit 0
+fi
+if cmp -s "$from/custom.cfg" "$boot/custom.cfg" && diff -rq "$from/theme" "$boot/avola" >/dev/null 2>&1; then
+    echo "the boot menu is up to date"
+    exit 0
+fi
+# /boot may be read-only: open it only for this.
+place=$(findmnt -n -o TARGET --target "$boot")
+if [[ ,$(findmnt -n -o OPTIONS --target "$boot"), == *,ro,* ]]; then
+    mount -o remount,rw "$place"
+    trap 'mount -o remount,ro "$place" || true' EXIT
+fi
+rm -rf "$boot/avola.new"
+cp -r --no-preserve=all "$from/theme" "$boot/avola.new"
+rm -rf "$boot/avola"
+mv "$boot/avola.new" "$boot/avola"
+cp --no-preserve=all "$from/custom.cfg" "$boot/custom.cfg.new"
+mv -f "$boot/custom.cfg.new" "$boot/custom.cfg"
+sync -f "$boot"
+echo "the boot menu is new"

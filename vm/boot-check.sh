@@ -200,7 +200,7 @@ sleep 6
 folders() { session gsettings get org.gnome.desktop.interface icon-theme | tr -d "'"; }
 before=$(folders)
 [[ $before == avola-folders-* && -s $home/.local/share/icons/$before/places/scalable/folder-music.svg ]] || problem "the folders are not ours: $before"
-pkill -x satty      # the window of the screenshot would cover the folders and the dock
+pkill -x swappy     # the window of the screenshot would cover the folders and the dock
 session mkdir -p "$home/Projects"
 session xdg-user-dirs-update
 session nautilus --new-window "$home" >/dev/null 2>&1 &
@@ -390,6 +390,9 @@ shell settings set titleBars false
 sleep 4
 desk plugin list | grep -qi hyprbars && problem "the title bars do not go away"
 pgrep -x Hyprland >/dev/null || problem "Hyprland stopped with the title bars"
+# After the login: our dark colour, not Hyprland's own picture. And our boot menu.
+desk getoption misc:disable_hyprland_logo | grep -qE '(int: 1|true)' || problem "Hyprland's own picture shows after the login"
+/usr/libexec/avola-boot-menu | grep -q 'up to date' || problem "our boot menu is not in /boot"
 # Screen sharing, dictation, containers, virtual machines, Flathub.
 session gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
     | grep -q 'org.freedesktop.portal.ScreenCast' || problem "programs cannot share the screen"

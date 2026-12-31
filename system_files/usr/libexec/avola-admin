@@ -13,6 +13,7 @@ through the input, never as an argument.
   avola-admin clock "2027-01-31 18:30:00"
   avola-admin host <computer name>
   avola-admin driver-key                                password for the blue screen on the input
+  avola-admin driver-key-forget                         takes that request back
 """
 import grp
 import os
@@ -174,7 +175,11 @@ def driver_key():
         stop(said.strip().splitlines()[-1] if said.strip() else "The computer did not take the request.")
 
 
-ACTIONS = {"zone": (zone, 1), "internet-time": (internet_time, 1), "clock": (clock, 1), "host": (host, 1), "driver-key": (driver_key, 0),
+def driver_key_forget():
+    subprocess.run(["mokutil", "--revoke-import"], capture_output=True, check=False)
+
+
+ACTIONS = {"driver-key-forget": (driver_key_forget, 0), "zone": (zone, 1), "internet-time": (internet_time, 1), "clock": (clock, 1), "host": (host, 1), "driver-key": (driver_key, 0),
            "add": (add, 3), "password": (password, 1), "remove": (remove, 2), "keyboard": (keyboard, 1)}
 os.environ["PATH"] = "/usr/sbin:/usr/bin"
 os.environ["LC_ALL"] = "C.UTF-8"

@@ -43,6 +43,10 @@ UNIT
     local qemu=$!
     sleep 6
     monitor "screendump $PWD/iso-$name-menu.png -f png"
+    if [[ $name == live ]]; then
+        press down; press up; press ret
+        for try in 1 2 3; do shot "stick-$try"; done
+    fi
     if [[ $name == installed ]]; then
         # The blue screen (MOK Manager) waits 10 seconds for a key. Its lists begin at the top.
         sleep 2
@@ -52,6 +56,8 @@ UNIT
         press down; press ret; shot blue-4
         word avolatest12; press ret; shot blue-5
         press ret
+        # The computer restarts: our boot menu, the moment after its choice, the start-up picture.
+        for try in 1 2 3 4 5 6 7 8 9 10 11 12; do shot "boot-$try"; done
         # The disk is encrypted: the start-up picture asks for its password.
         # Nothing in the guest can tell us when, so look and type until the system starts.
         for try in 1 2 3 4 5 6 7 8; do
@@ -71,8 +77,9 @@ UNIT
             sleep 3
             case $mark in
                 login) word test; press ret ;;
-                driverkey) word avolatest12; press ret; word avolatest12; press ret ;;
-                enter) press ret ;;
+                driverkey|driverkey-again) word avolatest12; press ret; word avolatest12; press ret ;;
+                enter|enter-again) press ret ;;
+                escape) press esc ;;
                 *) shot "$mark" ;;
             esac
         done

@@ -19,6 +19,10 @@ hl.config({
     },
     misc = {
         disable_hyprland_guiutils_check = true,
+        -- Until our own picture is there: plain dark, not Hyprland's.
+        disable_hyprland_logo = true,
+        disable_splash_rendering = true,
+        background_color = "rgb(050506)",
     },
 })
 

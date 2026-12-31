@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Install Avola Starhaven
+Name=Install Avola
 Comment=Install Avola Starhaven on this computer
 Exec=/usr/bin/avola-install
 Icon=drive-harddisk

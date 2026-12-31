@@ -22,8 +22,6 @@ set default=$(yq '.grub2.default' "$settings")
 insmod all_video
 set gfxpayload=keep
 insmod part_gpt
-set menu_color_normal=light-gray/black
-set menu_color_highlight=white/red
 search --no-floppy --set=root -l '$label'
 GRUB
 for i in $(yq '.grub2.entries | keys | .[]' "$settings"); do
@@ -34,6 +32,11 @@ menuentry '$(yq ".grub2.entries[$i].name" "$settings")' {
 }
 GRUB
 done
+# The same look as the installed system. More time here, a stick is started by hand.
+look=/rootfs/usr/share/avola/boot-menu
+cp -r "$look/theme" "$root/boot/grub2/avola"
+sed -e 's|\$prefix/avola|/boot/grub2/avola|' -e 's/^set timeout=.*/set timeout=15/' "$look/custom.cfg" >> "$menu"
+grep -q '^set avola=/boot/grub2/avola$' "$menu"
 cat "$menu"
 for folder in /work/EFI/* "$root/boot/grub2"; do cp "$menu" "$folder/grub.cfg"; done
 cp -aT /work/EFI "$root/EFI"

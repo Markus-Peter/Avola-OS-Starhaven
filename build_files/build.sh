@@ -96,7 +96,7 @@ os=/usr/lib/os-release
 sed -i -E '/^(NAME|PRETTY_NAME|VERSION|VARIANT|VARIANT_ID|IMAGE_ID|IMAGE_VERSION|DEFAULT_HOSTNAME)=/d' "$os"
 cat >> "$os" <<OS
 NAME="Avola Starhaven"
-PRETTY_NAME="Avola Starhaven ${IMAGE_VERSION} (based on Fedora 45)"
+PRETTY_NAME="Avola Starhaven ${IMAGE_VERSION}"
 VERSION="${IMAGE_VERSION} (based on Fedora 45)"
 VARIANT="Starhaven"
 VARIANT_ID=starhaven

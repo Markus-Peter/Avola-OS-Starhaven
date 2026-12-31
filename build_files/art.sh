@@ -2,7 +2,8 @@
 # Runs in a throwaway build stage. Everything under /out goes into the image.
 set -euo pipefail
 
-dnf -y install --setopt=install_weak_deps=False qt6-qtshadertools qt6-qtdeclarative-devel ImageMagick
+dnf -y install --setopt=install_weak_deps=False qt6-qtshadertools qt6-qtdeclarative-devel ImageMagick \
+    grub2-tools-extra adwaita-sans-fonts adwaita-mono-fonts
 
 fetch() {   # <repository> <commit> <folder>
     mkdir -p "$3"
@@ -57,3 +58,6 @@ magick "$paper/images_dark/3840x2160.jpg" /tmp/accent.png -compose plus -composi
 boot=/out/usr/share/plymouth/themes/avola-supernova
 mkdir -p "$boot"
 magick /out/usr/share/sddm/themes/avola-supernova/background.jpg -resize 1920x1080 -strip "PNG24:$boot/background.png"
+
+# And in GRUB's menu.
+bash /tmp/boot-menu.sh "$boot/background.png" /tmp/avola-logo.png /out/usr/share/avola/boot-menu/theme

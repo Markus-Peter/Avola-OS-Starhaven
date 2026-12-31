@@ -1,13 +1,33 @@
 #!/usr/bin/bash
-# Live system only: opens the installer. The screen stays on and unlocked meanwhile.
+# Live system only: opens the installer. After the login (--ask) it first asks: try or install?
 shell() { quickshell ipc -p /usr/share/avola/shell call "$@"; }
+# A second click while it is open does nothing.
+exec 9> "$XDG_RUNTIME_DIR/avola-install.lock"
+flock -n 9 || exit 0
+
 for _ in {1..20}; do
     shell settings set lockAfter 0 && shell settings set sleepAfter 0 && break
     sleep 1
 done
-# With Secure Boot on, first the password for our driver key. Nothing to do if the computer knows it.
-if [[ $(mokutil --sb-state 2>&1) == *enabled* && $(mokutil --test-key /usr/share/avola/keys/avola-mok.der 2>&1) != *"already enrolled"* ]]; then
+ask() {
+    shell stick ask
+    while [[ $(shell stick asking) == true ]]; do sleep 0.5; done
+    [[ $(shell stick answer) == install ]]
+}
+# With Secure Boot on, a password for our driver key. Nothing to do if the computer knows it.
+key_needed() {
+    [[ $(mokutil --sb-state 2>&1) == *enabled* && $(mokutil --test-key /usr/share/avola/keys/avola-mok.der 2>&1) != *"already enrolled"* ]]
+}
+while :; do
+    if [[ ${1:-} == --ask ]]; then ask || exit 0; fi
+    key_needed || break
     shell driverkey install
-    while [[ $(shell driverkey open) == true ]]; do sleep 1; done
+    while [[ $(shell driverkey open) == true ]]; do sleep 0.5; done
+    [[ $(shell driverkey answer) == back ]] || break
+    [[ ${1:-} == --ask ]] || exit 0
+done
+liveinst 9>&-
+# Closed without installing: then the blue screen must not ask at the next start either.
+if key_needed && [[ ! -e /run/avola-installed ]]; then
+    pkexec /usr/libexec/avola-admin driver-key-forget
 fi
-exec liveinst
