@@ -132,6 +132,18 @@ done
 # Fedora Atomic has links for these; a rule for them only fails at boot.
 sed -i -E 's@^([A-Za-z]+[!+^=~-]*[[:space:]]+/(home|srv|root)/?[[:space:]].*)@# \1@' /usr/lib/tmpfiles.d/*.conf
 
+# TUXEDO's service lies in /usr/lib/opt now; with a library's label it would not start.
+service=/usr/lib/opt/tuxedo-control-center/resources/dist/tuxedo-control-center/data/service/tccd
+[[ -x $service ]] || fail "TUXEDO's service is missing"
+[[ $(matchpathcon -n "$service") != *:lib_t:* ]] || fail "TUXEDO's service would not be allowed to start"
+
+# --- Memory for the graphics chip (local AI) ---------------------------------------------
+# The start files bring the graphics driver along, so the value has to be a start argument.
+echo karg > /usr/share/avola/gpu-memory-method
+[[ $(AVOLA_GPU_MEMORY_MEMTOTAL_KIB=97937818 avola-gpu-memory auto --dry-run) == 19587563 ]] || fail "avola-gpu-memory calculates wrongly"
+[[ $(AVOLA_GPU_MEMORY_MEMTOTAL_KIB=33554432 avola-gpu-memory auto --dry-run) == default ]] || fail "avola-gpu-memory calculates wrongly"
+systemctl enable avola-gpu-memory.service
+
 # --- Checks ------------------------------------------------------------------------------
 cat /usr/share/thumbnailers/*.thumbnailer > /tmp/thumbnailers
 for type in image/png image/jpeg video/mp4 application/pdf; do

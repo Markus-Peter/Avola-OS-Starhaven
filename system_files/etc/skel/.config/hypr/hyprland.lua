@@ -101,6 +101,8 @@ hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ to
 hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), { locked = true })
 hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl set 5%+"), held)
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl set 5%-"), held)
+hl.bind("XF86KbdBrightnessUp", hl.dsp.exec_cmd("quickshell ipc -p /usr/share/avola/shell call keylight step 1"), held)
+hl.bind("XF86KbdBrightnessDown", hl.dsp.exec_cmd("quickshell ipc -p /usr/share/avola/shell call keylight step -- -1"), held)
 
 -- Workspaces, as in Omarchy.
 for i = 1, 4 do

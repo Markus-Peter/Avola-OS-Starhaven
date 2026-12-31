@@ -1,8 +1,13 @@
 #!/usr/bin/bash
 # Live system only: opens the installer. The screen stays on and unlocked meanwhile.
-shell() { quickshell ipc -p /usr/share/avola/shell call settings set "$1" 0; }
+shell() { quickshell ipc -p /usr/share/avola/shell call "$@"; }
 for _ in {1..20}; do
-    shell lockAfter && shell sleepAfter && break
+    shell settings set lockAfter 0 && shell settings set sleepAfter 0 && break
     sleep 1
 done
+# With Secure Boot on, first the password for our driver key. Nothing to do if the computer knows it.
+if [[ $(mokutil --sb-state 2>&1) == *enabled* && $(mokutil --test-key /usr/share/avola/keys/avola-mok.der 2>&1) != *"already enrolled"* ]]; then
+    shell driverkey install
+    while [[ $(shell driverkey open) == true ]]; do sleep 1; done
+fi
 exec liveinst

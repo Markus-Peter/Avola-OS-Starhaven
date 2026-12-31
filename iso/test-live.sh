@@ -12,6 +12,29 @@ systemctl --failed --no-pager --plain
 mokutil --sb-state | grep -q 'SecureBoot enabled' || problem "Secure Boot is off in this test"
 podman image exists localhost/avola-install:latest || problem "the image to install is not on the stick"
 curl -s -m 8 -o /dev/null https://ghcr.io && problem "this test should have no internet"
+as_live() {
+    local uid instance
+    uid=$(id -u liveuser) instance=$(ls "/run/user/$(id -u liveuser)/hypr" 2>/dev/null | head -n 1)
+    runuser -u liveuser -- env XDG_RUNTIME_DIR="/run/user/$uid" HYPRLAND_INSTANCE_SIGNATURE="$instance" \
+        WAYLAND_DISPLAY=wayland-1 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
+}
+asking() { [[ $(as_live quickshell ipc -p /usr/share/avola/shell call driverkey open 2>/dev/null) == true ]]; }
+# Secure Boot is on, so before the installer comes the password for the driver key.
+for (( waited = 0; waited < 240; waited += 5 )); do asking && break; sleep 5; done
+if asking; then
+    sleep 20
+    picture driver-key
+    echo "ISOTEST TYPE driverkey"
+    sleep 30
+    compgen -G '/sys/firmware/efi/efivars/MokNew-*' >/dev/null || problem "the driver key was not handed to the computer"
+    mokutil --list-new | grep 'Subject:'
+    picture driver-key-set
+    echo "ISOTEST TYPE enter"
+    sleep 10
+    asking && problem "the window for the driver key does not close"
+else
+    problem "nobody asks for the password of the driver key"
+fi
 for (( waited = 0; waited < 240; waited += 5 )); do
     pgrep -u liveuser -f anaconda-webui >/dev/null && pgrep -u liveuser firefox >/dev/null && break
     sleep 5

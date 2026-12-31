@@ -16,6 +16,13 @@ echo "--- wrong security labels in /var"
 restorecon -RFnv -e /var/home -e /var/lib/flatpak -e /var/lib/containers /var 2>&1 | tail -n 20
 [[ $state == running ]] || problem "something did not start"
 mokutil --sb-state
+[[ $(mokutil --test-key /usr/share/avola/keys/avola-mok.der) == *"already enrolled"* ]] || problem "the computer does not trust our driver key"
+# With Secure Boot on, a driver with a key it does not trust would be refused.
+modprobe ite_829x || problem "Secure Boot refuses our drivers"
+systemctl is-active -q tccd || problem "TUXEDO's service does not run"
+systemctl is-enabled -q rpm-ostreed-automatic.timer || problem "updates are not fetched by themselves"
+grep -h container-image-reference /ostree/deploy/*/deploy/*.origin
+grep -q '=ostree-image-signed:docker://' /ostree/deploy/*/deploy/*.origin || problem "updates would be taken without a signature"
 cat /proc/cmdline /etc/vconsole.conf
 grep -qw rhgb /proc/cmdline || problem "the start-up picture is not switched on"
 grep -E '^(PRETTY_NAME|VARIANT_ID)=' /etc/os-release

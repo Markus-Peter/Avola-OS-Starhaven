@@ -12,6 +12,7 @@ through the input, never as an argument.
   avola-admin internet-time on|off
   avola-admin clock "2027-01-31 18:30:00"
   avola-admin host <computer name>
+  avola-admin driver-key                                password for the blue screen on the input
 """
 import grp
 import os
@@ -155,7 +156,25 @@ def host(name):
     run("hostnamectl", "set-hostname", name)
 
 
-ACTIONS = {"zone": (zone, 1), "internet-time": (internet_time, 1), "clock": (clock, 1), "host": (host, 1),
+def driver_key():
+    """Asks the computer's firmware to trust our driver key; the blue screen at the next start confirms it."""
+    cert = "/usr/share/avola/keys/avola-mok.der"
+    password = sys.stdin.readline().rstrip("\n")
+    if not re.fullmatch(r"[a-xA-X0-9]{6,16}", password):
+        stop("6 to 16 characters: only the letters a to x and numbers.")
+    def mokutil(*args, text=None):
+        done = subprocess.run(["mokutil", *args], input=text, capture_output=True, text=True, check=False)
+        return done.stdout + done.stderr
+    if "already enrolled" in mokutil("--test-key", cert):
+        stop("This computer trusts Avola's drivers already.")
+    # A new password replaces a request that still waits.
+    mokutil("--revoke-import")
+    said = mokutil("--import", cert, text=f"{password}\n{password}\n")
+    if "Avola Starhaven" not in mokutil("--list-new"):
+        stop(said.strip().splitlines()[-1] if said.strip() else "The computer did not take the request.")
+
+
+ACTIONS = {"zone": (zone, 1), "internet-time": (internet_time, 1), "clock": (clock, 1), "host": (host, 1), "driver-key": (driver_key, 0),
            "add": (add, 3), "password": (password, 1), "remove": (remove, 2), "keyboard": (keyboard, 1)}
 os.environ["PATH"] = "/usr/sbin:/usr/bin"
 os.environ["LC_ALL"] = "C.UTF-8"

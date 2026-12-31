@@ -75,8 +75,10 @@ no_kernel=(--exclude=kernel --exclude=kernel-core '--exclude=kernel-modules*' '-
 dnf -y install --setopt=install_weak_deps=False "${no_kernel[@]}" "${packages[@]}"
 mv /usr/bin/dropbox /usr/libexec/avola-dropbox/dropbox-launcher
 mv /tmp/our-dropbox /usr/bin/dropbox
+bash /run/avola-build/tuxedo.sh
 bash /run/avola-build/extras.sh
 bash /run/avola-build/boot.sh
+bash /run/avola-build/trust.sh
 
 rm /etc/yum.repos.d/avola-set.repo
 dnf clean all
@@ -190,3 +192,5 @@ component avola-apps /usr/bin/{ptla,app-plug,bootc-image-switcher} /usr/libexec/
 component avola-start /usr/lib/modules/*/initramfs.img /usr/share/plymouth/themes/avola-supernova
 component voxtype /usr/lib/voxtype
 if [[ -d /usr/lib/opt ]]; then component opt /usr/lib/opt; fi
+component tuxedo-control-center /usr/lib/opt/tuxedo-control-center
+component tuxedo-drivers /usr/lib/modules/*/extra

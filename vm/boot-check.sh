@@ -222,6 +222,42 @@ for name in avola midgard; do
 done
 [[ ! -e $home/.local/share/avola/themes/midgard ]] || problem "Midgard is still there"
 rm -rf "$work"
+# The light under the keys, with one that Linux pretends to have.
+modprobe uleds || problem "no pretended light"
+python3 -I - <<'PY' &
+import struct, time
+light = open("/dev/uleds", "r+b", buffering=0)
+light.write(struct.pack("64si", b"test::kbd_backlight", 4))
+time.sleep(150)
+PY
+sleep 3
+light=/sys/class/leds/test::kbd_backlight/brightness
+shell keylight find
+sleep 4
+[[ $(shell keylight level) == 0 ]] || problem "the keyboard light is not found: $(shell keylight level)"
+shell keylight step 3
+sleep 2
+[[ $(cat "$light") == 3 ]] || problem "the slider does not change the keyboard light: $(cat "$light")"
+echo 0 > "$light"       # what TUXEDO's service may do right after the login
+sleep 6
+[[ $(cat "$light") == 3 ]] || problem "the chosen keyboard light does not come back: $(cat "$light")"
+sleep 20
+echo 1 > "$light"       # what the Fn keys do
+sleep 5
+[[ $(shell keylight level) == 1 ]] || problem "the slider does not follow the Fn keys: $(shell keylight level)"
+shell settings tab system
+shell panel part keyboard
+shell panel toggle settings
+sleep 3
+echo "BOOTCHECK SCREEN keylight"
+sleep 15
+shell panel toggle settings
+# The drivers for the laptop, and what a new computer trusts.
+systemctl is-enabled tccd rpm-ostreed-automatic.timer || problem "TUXEDO's service or the updates are off"
+modinfo -F signer tuxedo_keyboard | grep 'Avola Starhaven' || problem "the TUXEDO drivers are not signed with our key"
+jq -c '.transports.docker' /etc/containers/policy.json
+timeout 60 skopeo inspect docker://quay.io/libpod/busybox:latest >/dev/null || problem "other images cannot be read"
+[[ $(shell launcher knows org.gnome.SimpleScan) == true ]] || problem "the scanning program is missing"
 # Every program in the search has its picture.
 plain=$(shell launcher plain)
 echo "programs without a picture: $plain"

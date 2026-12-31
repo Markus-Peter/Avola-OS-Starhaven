@@ -9,9 +9,9 @@ FROM ${SET_IMAGE} AS set
 # The shell and the themes, fetched and prepared in a stage that is thrown away.
 FROM quay.io/fedora-ostree-desktops/base-atomic:45 AS art
 # The desktop shell from Avola-OS-Starhaven-Shell, at one fixed commit.
-ARG SHELL_COMMIT=e57ee8ba00f0b7c86b9785d1fb96b77d1c3694f7
+ARG SHELL_COMMIT=2857a700e3445f3f2340b925daa0c67d05c970b4
 # Supernova from Avola-Starhaven-Themes, at one fixed commit.
-ARG THEMES_COMMIT=f5670b03f086f485e727c90cda32d6dc7b91ac61
+ARG THEMES_COMMIT=ddcfd8fb1cd749c0091b96c9118ff39224d1894f
 COPY build_files/art.sh /tmp/art.sh
 RUN SHELL_COMMIT="${SHELL_COMMIT}" THEMES_COMMIT="${THEMES_COMMIT}" bash /tmp/art.sh
 
@@ -25,14 +25,17 @@ RUN APPS_COMMIT="${APPS_COMMIT}" bash /tmp/apps.sh
 FROM quay.io/fedora-ostree-desktops/base-atomic:45
 
 ARG IMAGE_VERSION=45.local
+# 1 for builds that are published: they need the real keys.
+ARG REAL_BUILD=0
 COPY system_files/ /
 COPY --from=art /out/ /
 COPY --from=apps /out/ /
 
-# The set and build.sh are only visible during this step; they are not kept.
-RUN --mount=type=bind,from=set,source=/,target=/run/avola-set \
+# The set, build.sh and the key for the drivers are only visible during this step; they are not kept.
+RUN --mount=type=secret,id=MOK_KEY \
+    --mount=type=bind,from=set,source=/,target=/run/avola-set \
     --mount=type=bind,source=build_files,target=/run/avola-build \
-    IMAGE_VERSION="${IMAGE_VERSION}" bash /run/avola-build/build.sh
+    IMAGE_VERSION="${IMAGE_VERSION}" REAL_BUILD="${REAL_BUILD}" bash /run/avola-build/build.sh
 
 LABEL org.opencontainers.image.title="Avola Starhaven" \
       org.opencontainers.image.description="Avola Starhaven, a Hyprland desktop on Fedora Atomic" \

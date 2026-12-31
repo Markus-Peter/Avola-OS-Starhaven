@@ -6,10 +6,10 @@ xconfig --startxonboot
 rm -rf /mnt/sysroot/boot/efi/EFI/fedora
 %end
 
-# Later updates come from here. Checking their signature begins with the signing key (build 7).
+# Later updates come from here, and only with Avola's signature.
 %post --nochroot --erroronfail --log=/tmp/avola-post-origin.log
 set -eux
-ref="ostree-unverified-registry:@TARGET@"
+ref="ostree-image-signed:docker://@TARGET@"
 found=0
 for o in /mnt/sysroot/ostree/deploy/*/deploy/*.origin /mnt/sysimage/sysroot/ostree/deploy/*/deploy/*.origin; do
     [ -f "$o" ] || continue
