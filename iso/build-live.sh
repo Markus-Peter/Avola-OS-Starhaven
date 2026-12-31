@@ -24,10 +24,11 @@ printf '[Autologin]\nUser=liveuser\nSession=hyprland.desktop\n' > /etc/sddm.conf
 test -f /usr/share/wayland-sessions/hyprland.desktop
 install -Dm644 "$live/50-live.rules" /etc/polkit-1/rules.d/50-live.rules
 touch /usr/share/avola/live
-# The installer asks this setting which keyboard the live system has, and writes that to the disk.
-# Without it the new system gets an English one, also for the disk password.
-printf "[org/gnome/desktop/input-sources]\nsources=[('xkb', 'de')]\n" > /etc/dconf/db/local.d/90-live
-dconf update
+# The installer's page takes the keyboard from the chosen language, over every other setting: English
+# meant an English keyboard, also for the disk password. German first; the page can still change it.
+keyboard=$(python3 -c 'from pyanaconda.modules.localization import localization as l; print(l.__file__)')
+sed -i 's/^        layouts = get_locale_keyboards(self.language)$/        layouts = ["de"]/' "$keyboard"
+[[ $(grep -c '^        layouts = \["de"\]$' "$keyboard") == 1 ]]
 # The boot entry that only shows the login screen.
 install -Dm755 "$live/avola-login-test" /usr/libexec/avola-login-test
 command -v chvt
