@@ -195,6 +195,25 @@ echo "BOOTCHECK SCREEN avola"
 sleep 15
 [[ $(shell settings themeNow) == *"/themes/avola arches"* ]] || problem "the theme goes back by itself"
 shell settings theme supernova
+sleep 6
+# Folders in the accent colour, with a sign for what is inside. Files follows a new theme while open.
+folders() { session gsettings get org.gnome.desktop.interface icon-theme | tr -d "'"; }
+before=$(folders)
+[[ $before == avola-folders-* && -s $home/.local/share/icons/$before/places/scalable/folder-music.svg ]] || problem "the folders are not ours: $before"
+session mkdir -p "$home/Projects"
+session xdg-user-dirs-update
+session nautilus --new-window "$home" >/dev/null 2>&1 &
+sleep 12
+echo "BOOTCHECK SCREEN folders"
+sleep 15
+shell settings theme midgard
+sleep 8
+after=$(folders)
+[[ $after == avola-folders-* && $after != "$before" ]] || problem "the folders do not follow the theme: $before, $after"
+echo "BOOTCHECK SCREEN folders-midgard"
+sleep 15
+session nautilus -q
+shell settings theme supernova
 sleep 4
 # Loading a theme: from a list of our own, and one that was tampered with.
 work=$(mktemp -d); mkdir "$work/testnova"
