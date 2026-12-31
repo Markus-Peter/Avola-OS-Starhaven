@@ -9,7 +9,7 @@ FROM ${SET_IMAGE} AS set
 # The shell and the themes, fetched and prepared in a stage that is thrown away.
 FROM quay.io/fedora-ostree-desktops/base-atomic:45 AS art
 # The desktop shell from Avola-OS-Starhaven-Shell, at one fixed commit.
-ARG SHELL_COMMIT=73427d51d942c8a7b2661d5f616aa0ca4bc45181
+ARG SHELL_COMMIT=a395e107a673e1d2e5dbaf13689eb6a3ca537083
 # Supernova from Avola-Starhaven-Themes, at one fixed commit.
 ARG THEMES_COMMIT=ddcfd8fb1cd749c0091b96c9118ff39224d1894f
 COPY build_files/art.sh build_files/boot-menu.sh /tmp/

@@ -93,7 +93,7 @@ chmod 755 /run/iso-as
 /run/iso-as hyprctl dispatch 'hl.dsp.exec_cmd("avola-install")'
 give_key -again
 if [[ $ok == 1 ]]; then
-    if timeout 3600 python3 -u "$CREDENTIALS_DIRECTORY/avola.window" testdisk test; then
+    if timeout 3600 python3 -u "$CREDENTIALS_DIRECTORY/avola.window" zydisk-1 zy-1; then
         # The button must really restart the computer; the test machine then ends.
         sleep 120
         problem "the button at the end does not restart the computer"

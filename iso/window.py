@@ -122,7 +122,7 @@ def main():
                 w.type("#anaconda-screen-accounts-create-account-user-name", "test")
             w.type("#anaconda-screen-accounts-create-account-password-field", PERSON)
             w.type("#anaconda-screen-accounts-create-account-password-confirm-field", PERSON)
-            if PERSON == "test" and "great power comes great responsibility" not in w.text():
+            if len(PERSON) < 6 and "great power comes great responsibility" not in w.text():
                 print("ISOTEST PROBLEM: our words under the password are missing")
             w.picture("window-person")
         if "review" in now:

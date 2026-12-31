@@ -1,0 +1,10 @@
+[Unit]
+Description=Login screen test: say what is wrong if it does not come
+ConditionKernelCommandLine=avola.logintest
+After=display-manager.service
+
+[Service]
+ExecStart=/usr/libexec/avola-login-test watch
+
+[Install]
+WantedBy=graphical.target

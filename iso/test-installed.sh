@@ -24,6 +24,9 @@ systemctl is-enabled -q rpm-ostreed-automatic.timer || problem "updates are not 
 grep -h container-image-reference /ostree/deploy/*/deploy/*.origin
 grep -q '=ostree-image-signed:docker://' /ostree/deploy/*/deploy/*.origin || problem "updates would be taken without a signature"
 cat /proc/cmdline /etc/vconsole.conf
+grep -q 'vconsole.keymap=de' /proc/cmdline || problem "the disk password is not asked with a German keyboard"
+localectl status | grep -q 'X11 Layout: de' || problem "the new system has no German keyboard"
+journalctl -b --no-pager | grep -E 'Login screen:|start-up picture'
 grep -qw rhgb /proc/cmdline || problem "the start-up picture is not switched on"
 grep -E '^(PRETTY_NAME|VARIANT_ID)=' /etc/os-release
 grep -q '^VARIANT_ID=starhaven' /etc/os-release || problem "this is not Avola Starhaven"

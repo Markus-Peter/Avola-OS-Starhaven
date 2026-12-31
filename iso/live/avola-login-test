@@ -1,0 +1,40 @@
+#!/usr/bin/bash
+# Stick only, boot entry "Test the login screen": shows the login screen of the installed system
+# on this computer without installing anything. Password: zy-1 (it also shows whether the keyboard is German).
+set -u
+notes() {
+    journalctl -b -o short-precise --no-pager |
+        grep -iE 'Login screen:|start-up picture|resource busy|plymouth-quit.service|sddm.service|amdgpu.*(error|fail)|using /dev/dri|GL renderer' |
+        cut -c1-220 | tail -n "${1:-25}"
+}
+case ${1:-} in
+    prepare)
+        rm -f /etc/sddm.conf.d/90-live.conf
+        echo 'liveuser:zy-1' | chpasswd
+        start=/home/liveuser/.config/autostart
+        rm -f "$start/avola-install.desktop"
+        printf '[Desktop Entry]\nType=Application\nName=Login test\nExec=kitty --class avola-login-test --title "Login test" /usr/libexec/avola-login-test report\n' \
+            > "$start/avola-login-test.desktop"
+        ;;
+    watch)
+        sleep 40
+        pgrep -x 'sddm-greeter-qt|Hyprland' >/dev/null && exit 0
+        {
+            printf '\033[2J\033[H\n  THE LOGIN SCREEN DOES NOT START. Nothing on this computer was changed.\n  Please take a photo of this, then restart with Ctrl+Alt+Del.\n\n'
+            notes 30
+        } > /dev/tty3
+        chvt 3
+        ;;
+    report)
+        busy=$(journalctl -b --no-pager | grep -c 'Login screen: try')
+        notes 16
+        printf '\n  THE LOGIN SCREEN WORKS, and so does the password.\n\n'
+        if (( busy )); then
+            printf '  The graphics card was busy at first; the login screen tried again (%s times).\n' "$busy"
+        else
+            printf '  It came at the first try.\n'
+        fi
+        printf '  Nothing on this computer was changed. Please take a photo of this,\n  then restart and try it a few more times.\n\n'
+        read -r
+        ;;
+esac

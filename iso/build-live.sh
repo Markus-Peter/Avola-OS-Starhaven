@@ -24,6 +24,17 @@ printf '[Autologin]\nUser=liveuser\nSession=hyprland.desktop\n' > /etc/sddm.conf
 test -f /usr/share/wayland-sessions/hyprland.desktop
 install -Dm644 "$live/50-live.rules" /etc/polkit-1/rules.d/50-live.rules
 touch /usr/share/avola/live
+# The installer asks this setting which keyboard the live system has, and writes that to the disk.
+# Without it the new system gets an English one, also for the disk password.
+printf "[org/gnome/desktop/input-sources]\nsources=[('xkb', 'de')]\n" > /etc/dconf/db/local.d/90-live
+dconf update
+# The boot entry that only shows the login screen.
+install -Dm755 "$live/avola-login-test" /usr/libexec/avola-login-test
+command -v chvt
+for unit in avola-login-test.service avola-login-watch.service; do
+    install -Dm644 "$live/$unit" "/usr/lib/systemd/system/$unit"
+    systemctl enable "$unit"
+done
 
 # Nothing updates or sets itself up in a system that is gone after switching off.
 for unit in avola-flathub.timer bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer rpm-ostree-countme.timer \
@@ -120,6 +131,9 @@ grub2:
       initrd: "/images/pxeboot/initrd.img"
     - name: "Try or install (safe graphics)"
       linux: "/images/pxeboot/vmlinuz $common nomodeset"
+      initrd: "/images/pxeboot/initrd.img"
+    - name: "Test the login screen, password zy-1"
+      linux: "/images/pxeboot/vmlinuz $common avola.logintest"
       initrd: "/images/pxeboot/initrd.img"
 YAML
 dnf clean all

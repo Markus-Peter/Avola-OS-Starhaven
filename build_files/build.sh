@@ -123,7 +123,7 @@ done
 
 for file in \
     /usr/bin/Hyprland /usr/bin/start-hyprland /usr/bin/hyprctl /usr/bin/kitty \
-    /usr/bin/sddm /usr/bin/weston /usr/bin/bootc /usr/bin/bootupctl \
+    /usr/bin/sddm /usr/bin/weston /usr/libexec/avola-login-screen /usr/lib/systemd/system/sddm.service.d/50-avola.conf /usr/bin/bootc /usr/bin/bootupctl \
     /usr/share/wayland-sessions/hyprland.desktop \
     /usr/share/X11/xkb/symbols/de \
     /usr/bin/quickshell /usr/bin/nmcli /usr/bin/pgrep /usr/share/avola/shell/shell.qml \
