@@ -72,7 +72,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("avola-autostart")
     -- Dictation and file search. Dictation waits for the first Super+A if it has no speech model yet.
     hl.exec_cmd("sleep 2; systemctl --user start voxtype.service; systemctl --user start localsearch-3.service")
-    hl.exec_cmd("quickshell -p " .. shell)
+    hl.exec_cmd("bash " .. shell .. "/start.sh")
 end)
 hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("quickshell ipc -p " .. shell .. " call launcher toggle"))
 

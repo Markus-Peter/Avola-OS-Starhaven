@@ -213,8 +213,25 @@ after=$(folders)
 echo "BOOTCHECK SCREEN folders-midgard"
 sleep 15
 session nautilus -q
+# App icons in the theme's colours, as PTLA-portal draws them: dock and search must take them at
+# once, follow a new theme, and go back.
+state=$home/.local/state/avola/icons.json
+[[ $(shell launcher picture kitty) == image://* ]] || problem "kitty has a coloured icon before it was asked for"
+session bash -c "echo '{\"mode\":\"theme\",\"scope\":\"all\"}' > '$state'"
+session timeout 90 ptla --retint
+sleep 3
+first=$(shell launcher picture kitty)
+[[ $first == file://*/Avola-Tinted-* ]] || problem "the dock does not take the coloured icons: $first"
+echo "BOOTCHECK SCREEN coloured-icons"
+sleep 15
 shell settings theme supernova
-sleep 4
+for _ in {1..30}; do second=$(shell launcher picture kitty); [[ ${second%\?*} == "${first%\?*}" ]] || break; sleep 2; done
+[[ $second == file://*/Avola-Tinted-* && ${second%\?*} != "${first%\?*}" ]] || problem "the coloured icons do not follow the theme: $first, $second"
+[[ $(jq -r .base "$state") == avola-folders-* ]] || problem "coloured icons lose our folders: $(jq -r .base "$state")"
+session gsettings set org.gnome.desktop.interface icon-theme "$(jq -r .base "$state")"
+session bash -c "echo '{\"mode\":\"original\"}' > '$state'"
+sleep 3
+[[ $(shell launcher picture kitty) == image://* ]] || problem "the original icons do not come back"
 # Loading a theme: from a list of our own, and one that was tampered with.
 work=$(mktemp -d); mkdir "$work/testnova"
 cp -r "$home"/.local/share/avola/themes/avola/{wallpapers,preview.jpg} "$work/testnova/"
