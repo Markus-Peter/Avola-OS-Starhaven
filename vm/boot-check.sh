@@ -539,6 +539,21 @@ session systemctl --user is-active --quiet avola-speakers-awake.service && probl
 session wl-copy "starhaven clipboard"
 sleep 3
 session cliphist list | grep -q 'starhaven clipboard' || problem "the clipboard history stays empty"
+# A copied link reaches JDownloader's port (a small stand-in listens there).
+cat > /run/jd.py <<'JD'
+import http.server
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        open("/run/jd.txt", "ab").write(self.path.encode() + b" " + self.rfile.read(int(self.headers["Content-Length"])) + b"\n")
+        self.send_response(200); self.end_headers()
+http.server.HTTPServer(("127.0.0.1", 9666), H).serve_forever()
+JD
+python3 -I /run/jd.py & jd=$!
+sleep 1
+session wl-copy "see https://example.org/file.zip, thanks"
+sleep 3
+kill "$jd"
+grep -q '^/flash/add urls=https%3A%2F%2Fexample.org%2Ffile.zip&' /run/jd.txt || problem "a copied link does not reach JDownloader"
 # The programs got Supernova's colours and pointer.
 home=$(getent passwd test | cut -d: -f6)
 grep -q '^background' "$home/.config/avola/kitty.conf" || problem "the terminal got no colours"

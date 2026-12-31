@@ -19,7 +19,7 @@ RUN SHELL_COMMIT="${SHELL_COMMIT}" THEMES_COMMIT="${THEMES_COMMIT}" bash /tmp/ar
 # SLIDE, PTLA-portal and PLUG, built in a stage that is thrown away.
 FROM quay.io/fedora-ostree-desktops/base-atomic:45 AS apps
 # From Avola-Starhaven-Apps, at one fixed commit.
-ARG APPS_COMMIT=2042159b2a288caff40a2fc8631d7309f6c32f1a
+ARG APPS_COMMIT=3aef3d831f61fd5d0c2d112d65f9a106f6578dbc
 COPY build_files/apps.sh /tmp/apps.sh
 RUN APPS_COMMIT="${APPS_COMMIT}" bash /tmp/apps.sh
 
