@@ -200,6 +200,7 @@ sleep 6
 folders() { session gsettings get org.gnome.desktop.interface icon-theme | tr -d "'"; }
 before=$(folders)
 [[ $before == avola-folders-* && -s $home/.local/share/icons/$before/places/scalable/folder-music.svg ]] || problem "the folders are not ours: $before"
+pkill -x satty      # the window of the screenshot would cover the folders and the dock
 session mkdir -p "$home/Projects"
 session xdg-user-dirs-update
 session nautilus --new-window "$home" >/dev/null 2>&1 &
