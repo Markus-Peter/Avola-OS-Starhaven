@@ -12,9 +12,12 @@ model = "parakeet-tdt-0.6b-v3-Q8_0.gguf"
 gguf_backend = "auto"
 
 [output]
-mode = "type"
-driver_order = ["wtype", "clipboard"]
+# The text is pasted in one go and the clipboard put back. Typed with wtype, windows that run in
+# the X11 way (Claude Desktop, for one) get other characters: they miss wtype's own key map.
+mode = "paste"
+driver_order = ["hyprland", "wtype", "clipboard"]
 fallback_to_clipboard = true
+restore_clipboard = true
 
 [osd]
 enabled = false

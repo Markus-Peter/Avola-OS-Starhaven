@@ -472,6 +472,7 @@ desk getoption misc:disable_hyprland_logo | grep -qE '(int: 1|true)' || problem 
 session gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
     | grep -q 'org.freedesktop.portal.ScreenCast' || problem "programs cannot share the screen"
 session voxtype --version || problem "dictation does not start"
+[[ $(session voxtype config get output.mode) == paste ]] || problem "dictation types instead of pasting"
 docker version >/dev/null || problem "Docker does not answer"
 virsh -c qemu:///system list >/dev/null || problem "virtual machines do not answer"
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo

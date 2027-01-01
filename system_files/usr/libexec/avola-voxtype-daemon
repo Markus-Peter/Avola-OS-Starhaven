@@ -1,4 +1,4 @@
 #!/usr/bin/bash
-# Runs the dictation service for voxtype.service. The text is typed with wtype,
-# which brings its own key map, so the keyboard layout does not matter.
+# Runs the dictation service for voxtype.service. The text is pasted, so the keyboard layout
+# does not matter (see /etc/voxtype/config.toml).
 exec /usr/bin/voxtype -q daemon
