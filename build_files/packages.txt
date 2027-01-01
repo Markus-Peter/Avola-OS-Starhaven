@@ -19,6 +19,8 @@ switcheroo-control
 pciutils
 libappindicator-gtk3
 fastfetch
+# Tells X11 programs which pointer is ours
+xrdb
 # Colours of Qt programs
 qt6ct
 qt6-qtsvg
