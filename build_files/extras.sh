@@ -38,7 +38,8 @@ curl -fsSL --retry 3 -o /usr/share/licenses/voxtype/LICENSE \
 home=$(mktemp -d)
 settings=$(HOME=$home voxtype config)
 [[ $(HOME=$home voxtype config get engine) == parakeet ]] || fail "dictation does not read our settings"
-grep -qi 'driver_order = \[Wtype, Clipboard\]' <<<"$settings" || { echo "$settings"; fail "dictation would not type with wtype"; }
+grep -qi 'mode = Paste' <<<"$settings" && grep -qi 'driver_order = \[Hyprland, Wtype, Clipboard\]' <<<"$settings" \
+    || { echo "$settings"; fail "dictation would not paste"; }
 
 # --- Dropbox: our starter in front of the package's --------------------------------
 box=/usr/libexec/avola-dropbox
