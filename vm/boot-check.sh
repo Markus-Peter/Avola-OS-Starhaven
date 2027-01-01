@@ -239,6 +239,17 @@ after=$(folders)
 [[ $after == avola-folders-* && $after != "$before" ]] || problem "the folders do not follow the theme: $before, $after"
 echo "BOOTCHECK SCREEN folders-midgard"
 sleep 15
+# "Open in Terminal": Files loads add-ons, ours can be read, and the terminal starts in the folder.
+grep -q 'nautilus-python' /proc/"$(pgrep -x nautilus | head -n1)"/maps || problem "Files does not load add-ons"
+python3 -I -c 'compile(open("/usr/share/nautilus-python/extensions/avola-terminal.py").read(), "x", "exec")' \
+    || problem "the add-on for Open in Terminal cannot be read"
+mkdir -p "/tmp/boot check"
+session bash /usr/share/avola/shell/default-terminal.sh "/tmp/boot check" >/dev/null 2>&1 &
+sleep 6
+found=
+for p in $(pgrep -u test bash); do [[ $(readlink "/proc/$p/cwd") == "/tmp/boot check" ]] && found=$p; done
+[[ -n $found ]] || problem "the terminal does not open in the chosen folder"
+[[ -z $found ]] || kill -HUP "$found"
 session nautilus -q
 # App icons in the theme's colours, as PTLA-portal draws them: dock and search must take them at
 # once, follow a new theme, and go back.
@@ -656,6 +667,25 @@ shell settings screen "$before" 800
 sleep 3
 shell settings screenAnswer true
 sleep 3
+# The keyboard chosen in the installer counts for the login screen and for the desktop.
+shell settings set kbLayout ""
+shell settings set kbSecond ""
+keyboard=/etc/X11/xorg.conf.d/00-keyboard.conf
+cp "$keyboard" /tmp/keyboard.before
+cp /etc/sddm/avola-weston.ini /tmp/weston.before
+sed -i 's/"XkbLayout" "[^"]*"/"XkbLayout" "fr"/' "$keyboard"
+/usr/libexec/avola-login-screen --wait
+grep -qx 'keymap_layout=fr' /etc/sddm/avola-weston.ini || problem "the login screen does not follow the keyboard of the installer"
+desk reload
+sleep 2
+desk getoption input:kb_layout | grep -qw fr || problem "the desktop does not follow the keyboard of the installer"
+cat /tmp/keyboard.before > "$keyboard"
+cat /tmp/weston.before > /etc/sddm/avola-weston.ini
+desk reload
+sleep 2
+desk getoption input:kb_layout | grep -qw de || problem "the German keyboard does not come back"
+# Thunderbolt: its service answers, also without such a port.
+timeout 20 boltctl domains >/dev/null || problem "the Thunderbolt service does not start"
 # Touchpad gestures: Hyprland takes them all, also after a change, and three fingers up open the app finder.
 [[ $(shell gestures answer) == ok ]] || problem "Hyprland does not take the gestures: $(shell gestures answer)"
 shell gestures choose 4 side ws
@@ -1100,6 +1130,9 @@ new_window() { [[ -n $(comm -13 <(echo "$before") <(windows)) ]]; }
 for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail proton-authenticator; do
     entry="$home/.local/share/applications/avola-$app.desktop"
     [[ -f $entry ]] || continue
+    if [[ -n $(find "$home/.local/share/avola/apps/$app" -name chrome_100_percent.pak -print -quit) ]]; then
+        grep -q '^Exec=.*gnome-libsecret' "$entry" || problem "$app does not use the password store"
+    fi
     before=$(windows)
     shell launcher start "avola-$app"
     for (( waited = 0; waited < 60; waited += 5 )); do

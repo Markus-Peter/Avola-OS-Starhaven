@@ -8,9 +8,19 @@ hl.monitor({
     scale    = "auto",
 })
 
+-- The keyboard chosen in the installer. Avola settings, System, Keyboard goes before it.
+local keyboard = { Layout = "de", Variant = "", Options = "" }
+local file = io.open("/etc/X11/xorg.conf.d/00-keyboard.conf")
+if file then
+    for what, value in file:read("a"):gmatch('"Xkb(%a+)"%s+"([^"]*)"') do keyboard[what] = value end
+    file:close()
+end
+
 hl.config({
     input = {
-        kb_layout = "de",
+        kb_layout = keyboard.Layout,
+        kb_variant = keyboard.Variant,
+        kb_options = keyboard.Options,
     },
     -- No pop-ups about news, donations or tools that are not installed yet.
     ecosystem = {
