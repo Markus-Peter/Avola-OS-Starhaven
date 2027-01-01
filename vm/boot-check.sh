@@ -240,6 +240,7 @@ after=$(folders)
 echo "BOOTCHECK SCREEN folders-midgard"
 sleep 15
 # "Open in Terminal": Files loads add-ons, ours can be read, and the terminal starts in the folder.
+[[ $(AVOLA_LANG=de python3 -B /usr/share/avola/shell/words.py 'Shut down') != 'Shut down' ]] || problem "the word book for other languages is missing"
 grep -q 'nautilus-python' /proc/"$(pgrep -x nautilus | head -n1)"/maps || problem "Files does not load add-ons"
 python3 -I -c 'compile(open("/usr/share/nautilus-python/extensions/avola-terminal.py").read(), "x", "exec")' \
     || problem "the add-on for Open in Terminal cannot be read"

@@ -1,9 +1,17 @@
 """Files: "Open in Terminal" for a folder, and for the empty space in the open folder."""
 import subprocess
+import sys
 
 from gi.repository import GObject, Nautilus
 
-START = "/usr/share/avola/shell/default-terminal.sh"
+SHELL = "/usr/share/avola/shell/"
+START = SHELL + "default-terminal.sh"
+sys.path.append(SHELL)
+try:
+    from words import t
+except ImportError:
+    def t(text):
+        return text
 
 
 class AvolaTerminal(GObject.GObject, Nautilus.MenuProvider):
@@ -12,7 +20,7 @@ class AvolaTerminal(GObject.GObject, Nautilus.MenuProvider):
         where = folder.get_location().get_path()
         if not where:
             return []
-        item = Nautilus.MenuItem(name=name, label="Open in Terminal")
+        item = Nautilus.MenuItem(name=name, label=t("Open in Terminal"))
         item.connect("activate", lambda _item: subprocess.Popen(["bash", START, where], start_new_session=True))
         return [item]
 

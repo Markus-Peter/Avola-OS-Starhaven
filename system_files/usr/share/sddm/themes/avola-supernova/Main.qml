@@ -1,5 +1,6 @@
 // Login screen in Supernova, Red on Black.
 import QtQuick
+import "words.js" as Words
 
 Rectangle {
     id: root
@@ -11,6 +12,8 @@ Rectangle {
     readonly property color ink: "#e9e9ec"
     property int session: sessionModel.lastIndex
     property string message: ""
+    // In the language of the system; words.js is made from the desktop's word book (tools/login-words.py).
+    function t(text) { return Words.t(text, Qt.locale().name); }
 
     // Click your name; only a computer without a list of people asks for it.
     readonly property string who: people.count > 0 ? (people.currentItem ? people.currentItem.login : "") : user.text
@@ -22,7 +25,7 @@ Rectangle {
     Connections {
         target: sddm
         function onLoginFailed() {
-            root.message = "Wrong user name or password";
+            root.message = root.t("Wrong user name or password");
             password.text = "";
             password.input.forceActiveFocus();
         }
@@ -157,14 +160,14 @@ Rectangle {
         }
         Box {
             id: user
-            hint: "User name"
+            hint: root.t("User name")
             visible: people.count === 0
             input.KeyNavigation.tab: password.input
         }
         Box {
             id: password
             property bool shown: false
-            hint: "Password"
+            hint: root.t("Password")
             room: 98
             input.echoMode: shown ? TextInput.Normal : TextInput.Password
             input.Keys.onUpPressed: people.decrementCurrentIndex()
@@ -175,7 +178,7 @@ Rectangle {
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 visible: password.text !== ""
-                text: password.shown ? "Hide" : "Show"
+                text: password.shown ? root.t("Hide") : root.t("Show")
                 color: root.ink
                 opacity: activeFocus ? 1 : 0.7
                 font.pixelSize: 12
@@ -260,7 +263,7 @@ Rectangle {
                     Text {
                         id: label
                         anchors.centerIn: parent
-                        text: button.modelData[0]
+                        text: root.t(button.modelData[0])
                         color: root.ink
                         font.pixelSize: 13
                     }

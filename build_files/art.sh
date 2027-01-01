@@ -26,6 +26,12 @@ if grep -nE '\.(flatMap|flat|fromEntries|replaceAll|trimStart|trimEnd|findLast|m
     exit 1
 fi
 
+# Every text in every language, with the same gaps for names and numbers.
+if ! python3 /tmp/shell/tools/texts.py; then
+    echo "BUILD CHECK FAILED: translations are missing" >&2
+    exit 1
+fi
+
 # The shell, without its repository files.
 mkdir -p /out/usr/share/avola/themes /out/usr/share/sounds /out/usr/share/sddm/themes/avola-supernova
 cp -r /tmp/shell/shell /out/usr/share/avola/shell
