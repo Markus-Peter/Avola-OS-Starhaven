@@ -85,6 +85,10 @@ dnf clean all
 rm -rf /var/lib/dnf /var/log/dnf5.log*
 
 dconf update
+# The desktop waits for the graphics card after the login, see /usr/libexec/avola-desktop.
+session=/usr/share/wayland-sessions/hyprland.desktop
+grep -q '^Exec=/usr/bin/start-hyprland$' "$session" || fail "Hyprland's session file looks different: $(grep ^Exec= "$session")"
+sed -i 's|^Exec=.*|Exec=/usr/libexec/avola-desktop|' "$session"
 systemctl enable sddm.service
 systemctl enable bluetooth.service
 # Vienna time. An installer can offer a choice later.
@@ -123,7 +127,7 @@ done
 
 for file in \
     /usr/bin/Hyprland /usr/bin/start-hyprland /usr/bin/hyprctl /usr/bin/kitty \
-    /usr/bin/sddm /usr/bin/weston /usr/libexec/avola-login-screen /usr/lib/systemd/system/sddm.service.d/50-avola.conf /usr/bin/bootc /usr/bin/bootupctl \
+    /usr/bin/sddm /usr/bin/weston /usr/libexec/avola-login-screen /usr/libexec/avola-desktop /usr/bin/logger /usr/lib/systemd/system/sddm.service.d/50-avola.conf /usr/bin/bootc /usr/bin/bootupctl \
     /usr/share/wayland-sessions/hyprland.desktop \
     /usr/share/X11/xkb/symbols/de \
     /usr/bin/quickshell /usr/bin/nmcli /usr/bin/pgrep /usr/share/avola/shell/shell.qml \

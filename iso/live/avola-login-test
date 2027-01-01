@@ -4,7 +4,7 @@
 set -u
 notes() {
     journalctl -b -o short-precise --no-pager |
-        grep -iE 'Login screen:|start-up picture|resource busy|plymouth-quit.service|sddm.service|amdgpu.*(error|fail)|using /dev/dri|GL renderer' |
+        grep -iE 'Login screen:|Desktop: it|start-up picture|resource busy|plymouth-quit.service|sddm.service|amdgpu.*(error|fail)|using /dev/dri|GL renderer' |
         cut -c1-220 | tail -n "${1:-25}"
 }
 case ${1:-} in
@@ -18,22 +18,32 @@ case ${1:-} in
         ;;
     watch)
         sleep 40
-        pgrep -x 'sddm-greeter-qt|Hyprland' >/dev/null && exit 0
+        if pgrep -x 'sddm-greeter-qt|Hyprland' >/dev/null; then
+            what="DESKTOP"
+            # Then the password: this waits until the desktop gives up, or for ever.
+            grep -q -m1 'it does not start' < <(journalctl -b -f -n all -o cat -t avola-desktop) || exit 0
+            sleep 8    # the login screen comes back first
+        else
+            what="LOGIN SCREEN"
+        fi
         {
-            printf '\033[2J\033[H\n  THE LOGIN SCREEN DOES NOT START. Nothing on this computer was changed.\n  Please take a photo of this, then restart with Ctrl+Alt+Del.\n\n'
-            notes 30
-        } > /dev/tty3
-        chvt 3
+            printf '\033[2J\033[H\n  THE %s DOES NOT START. Nothing on this computer was changed.\n  Please take a photo of this, then restart with Ctrl+Alt+Del.\n\n' "$what"
+            notes 25
+            [[ $what == DESKTOP ]] && tail -qn 12 /home/liveuser/.cache/hyprland/hyprlandCrashReport*.txt | cut -c1-200
+        } > /dev/tty12    # above 6 no login prompt wipes the text away
+        chvt 12
         ;;
     report)
         busy=$(journalctl -b --no-pager | grep -c 'Login screen: try')
+        busy_desktop=$(journalctl -b --no-pager | grep -c 'Desktop: try')
         notes 16
-        printf '\n  THE LOGIN SCREEN WORKS, and so does the password.\n\n'
+        printf '\n  THE LOGIN SCREEN WORKS, and so do the password and the desktop.\n\n'
         if (( busy )); then
             printf '  The graphics card was busy at first; the login screen tried again (%s times).\n' "$busy"
         else
             printf '  It came at the first try.\n'
         fi
+        (( busy_desktop )) && printf '  The desktop had to wait for the graphics card after the password (%s tries).\n' "$busy_desktop"
         printf '  Nothing on this computer was changed. Please take a photo of this,\n  then restart and try it a few more times.\n\n'
         read -r
         ;;

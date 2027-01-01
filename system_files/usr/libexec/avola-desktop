@@ -1,0 +1,31 @@
+#!/usr/bin/bash
+# Starts the desktop (Hyprland) after the login. On real computers the login screen can hold the
+# graphics card a moment longer. Hyprland asks for the card only once and then ends, and the login
+# screen comes back. So: start it again. SDDM ends the login screen 5 seconds after the login,
+# the card is free then at the latest.
+set -u
+reports=${XDG_CACHE_HOME:-$HOME/.cache}/hyprland
+say() { logger -t avola-desktop -- "$*"; }
+child=0 stop=0
+trap 'stop=1; (( child )) && kill -TERM "$child" 2>/dev/null' TERM INT HUP
+stamp=$(mktemp)
+trap 'rm -f "$stamp"' EXIT
+SECONDS=0
+for (( try = 1; ; try++ )); do
+    touch "$stamp"
+    /usr/bin/start-hyprland "$@" &
+    child=$!
+    wait "$child"; code=$?
+    (( stop )) && { wait "$child" 2>/dev/null; exit 0; }
+    child=0
+    # start-hyprland says 0 even if Hyprland never came up. Its report tells.
+    report=$(find "$reports" -name 'hyprlandCrashReport*.txt' -newer "$stamp" 2>/dev/null | head -n 1)
+    [[ -n $report ]] && grep -q 'Found no gpus to use' "$report" || exit "$code"
+    if (( SECONDS >= 30 )); then
+        say "Desktop: it does not start, the graphics card stays busy. Report: $report"
+        exit 1
+    fi
+    say "Desktop: try $try, the graphics card is busy, once more."
+    rm -f "$report"
+    sleep 0.3
+done
