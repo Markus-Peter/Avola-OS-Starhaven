@@ -10,15 +10,12 @@ cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"
 monitor() { echo "$1" | sudo socat - "unix-connect:$work/monitor" >/dev/null || true; }
 press() { monitor "sendkey $1"; sleep 1; }
 word() { local i; for (( i = 0; i < ${#1}; i++ )); do monitor "sendkey ${1:i:1}"; sleep 0.3; done; sleep 0.5; }
-# The stick types German until a language is chosen; the installation is French.
-# These are the keys that give the letters there.
-german() { typing "$1" 'y=z z=y -=slash'; }
-french() { typing "$1" 'a=q q=a z=w w=z -=6 1=shift-1'; }
-typing() {
+# The stick starts American; the installation is French. These keys give the letters there.
+french() {
     local i key pair
     for (( i = 0; i < ${#1}; i++ )); do
         key=${1:i:1}
-        for pair in $2; do if [[ $pair == "$key="* ]]; then key=${pair#*=}; break; fi; done
+        for pair in a=q q=a z=w w=z -=6 1=shift-1; do if [[ $pair == "$key="* ]]; then key=${pair#*=}; break; fi; done
         monitor "sendkey $key"; sleep 0.3
     done
     sleep 0.5
@@ -90,7 +87,7 @@ UNIT
             done_marks+=" $mark"
             sleep 3
             case $mark in
-                login) if [[ $name == installed ]]; then french zy-1; else german zy-1; fi; press ret ;;
+                login) if [[ $name == installed ]]; then french zy-1; else word avola1; fi; press ret ;;
                 disk) french zydisk-1 ;;
                 driverkey|driverkey-again) word avolatest12; press ret; word avolatest12; press ret ;;
                 enter|enter-again) press ret ;;

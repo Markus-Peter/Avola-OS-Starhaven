@@ -24,6 +24,13 @@ printf '[Autologin]\nUser=liveuser\nSession=hyprland.desktop\n' > /etc/sddm.conf
 test -f /usr/share/wayland-sessions/hyprland.desktop
 install -Dm644 "$live/50-live.rules" /etc/polkit-1/rules.d/50-live.rules
 touch /usr/share/avola/live
+# The stick starts in American English with an American keyboard. Its first window asks for both, and
+# the installer's page opens with the answer.
+printf 'LANG=en_US.UTF-8\n' > /etc/locale.conf
+printf 'KEYMAP=us\n' > /etc/vconsole.conf
+sed -i 's/"XkbLayout" "[^"]*"/"XkbLayout" "us"/' /etc/X11/xorg.conf.d/00-keyboard.conf
+grep -q '"XkbLayout" "us"' /etc/X11/xorg.conf.d/00-keyboard.conf
+python3 -I "$live/installer-keyboard.py" "$(python3 -c 'from pyanaconda.modules.localization import localization as l; print(l.__file__)')"
 # The boot entry that only shows the login screen.
 install -Dm755 "$live/avola-login-test" /usr/libexec/avola-login-test
 command -v chvt
@@ -126,7 +133,7 @@ grub2:
     - name: "Try or install (safe graphics)"
       linux: "/images/pxeboot/vmlinuz $common nomodeset"
       initrd: "/images/pxeboot/initrd.img"
-    - name: "Test the login screen, password zy-1"
+    - name: "Test the login screen, password avola1"
       linux: "/images/pxeboot/vmlinuz $common avola.logintest"
       initrd: "/images/pxeboot/initrd.img"
 YAML

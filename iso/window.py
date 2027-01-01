@@ -1,6 +1,6 @@
 #!/usr/bin/python3
-# Test only: goes through the installer in its real window, as a French person would: the language is
-# chosen on the first page, and the keyboard has to follow it everywhere.
+# Test only: goes through the installer in its real window, as a French person would: language
+# and keyboard were chosen in the first window of the stick and have to count everywhere.
 # Firefox is asked over its own test connection (Marionette) to press and to type.
 #   window.py <password of the disk> <password of the person>
 import base64
@@ -126,14 +126,16 @@ def main():
             raise RuntimeError(f"the installer stays on {now}: " + w.text())
         seen.append(now)
         if "language" in now:
-            w.click("[id^=anaconda-screen-language-language-option][id$=fr_FR]")
+            # Chosen in the first window of the stick already; here it only has to be right.
             for _ in range(40):
-                time.sleep(0.5)
-                if w.js("return document.documentElement.lang") == "fr-fr":
+                language = w.js("return document.documentElement.lang")
+                keyboard = w.js("return document.querySelector('#anaconda-screen-language-selected-keyboards')?.innerText ?? ''")
+                if language == "fr-fr" and keyboard:
                     break
-            # The desktop waits until the installer has settled on a keyboard.
-            time.sleep(6)
-            print("keyboard:", w.js("return document.querySelector('#anaconda-screen-language-selected-keyboards')?.innerText"), flush=True)
+                time.sleep(0.5)
+            print("language:", language, "keyboard:", keyboard, flush=True)
+            if language != "fr-fr":
+                raise RuntimeError("the installer does not know the language chosen on the stick")
             w.picture("window-language")
         elif now.endswith("disk-encryption") or w.there("#disk-encryption-encrypt-devices"):
             w.click("#disk-encryption-encrypt-devices")

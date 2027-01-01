@@ -1,5 +1,6 @@
 #!/usr/bin/bash
-# Live system only: opens the installer. After the login (--ask) it first asks: try or install?
+# Live system only: opens the installer. After the login (--ask) it first asks for language and
+# keyboard, and: try or install?
 shell() { quickshell ipc -p /usr/share/avola/shell call "$@"; }
 # A second click while it is open does nothing.
 exec 9> "$XDG_RUNTIME_DIR/avola-install.lock"
@@ -10,9 +11,35 @@ for _ in {1..20}; do
     sleep 1
 done
 ask() {
+    local answer
     shell stick ask
     while [[ $(shell stick asking) == true ]]; do sleep 0.5; done
-    [[ $(shell stick answer) == install ]]
+    answer=$(shell stick answer)
+    take_over
+    [[ $answer == install ]]
+}
+# Language and keyboard from the first window. The installer reads this file (installer-keyboard.py).
+chosen=$HOME/.cache/avola-stick
+take_over() {
+    local language keyboard before=en_US
+    read -r language keyboard <<< "$(shell stick chosen)"
+    [[ $language =~ ^[a-z]{2}_[A-Z]{2}$ ]] || return 0
+    [[ -r $chosen ]] && read -r before _ < "$chosen"
+    mkdir -p "${chosen%/*}"
+    echo "$language $keyboard" > "$chosen"
+    # The installer and every program take their language from here.
+    export LANG=$language.UTF-8
+    systemctl --user set-environment "LANG=$LANG"
+    [[ $language == "$before" ]] && return 0
+    hyprctl eval "hl.env('LANG', '$LANG')" >/dev/null
+    # The bars start once more, so that programs opened from them speak the language too.
+    pkill -u "$UID" -x quickshell
+    sleep 0.5
+    hyprctl dispatch "hl.dsp.exec_cmd('env LANG=$LANG bash /usr/share/avola/shell/start.sh')" >/dev/null
+    for _ in {1..40}; do
+        [[ $(shell stick asking) == false ]] && break
+        sleep 0.25
+    done
 }
 # With Secure Boot on, a password for our driver key. Nothing to do if the computer knows it.
 key_needed() {
