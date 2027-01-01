@@ -55,6 +55,7 @@ Rectangle {
             color: root.ink
             font.pixelSize: 16
             clip: true
+            activeFocusOnTab: true
             onAccepted: root.login()
             Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -93,6 +94,12 @@ Rectangle {
             currentIndex: Math.max(0, userModel.lastIndex)
             highlightMoveDuration: 0
             boundsBehavior: Flickable.StopAtBounds
+            // Tab comes here too: up and down choose, Enter goes on to the password.
+            activeFocusOnTab: true
+            onCurrentIndexChanged: password.text = ""
+            Keys.onReturnPressed: password.input.forceActiveFocus()
+            Keys.onEnterPressed: password.input.forceActiveFocus()
+            Keys.onSpacePressed: password.input.forceActiveFocus()
             delegate: Rectangle {
                 id: person
                 required property int index
@@ -104,8 +111,8 @@ Rectangle {
                 height: 48
                 radius: 24
                 color: chosen ? "#d92a1113" : hover.containsMouse ? "#d91c1c1f" : "#d9060607"
-                border.width: 1
-                border.color: chosen ? root.accent : "#26262a"
+                border.width: chosen && people.activeFocus ? 2 : 1
+                border.color: chosen ? (people.activeFocus ? root.ink : root.accent) : "#26262a"
                 Rectangle {
                     id: badge
                     x: 7
@@ -163,21 +170,28 @@ Rectangle {
             input.Keys.onUpPressed: people.decrementCurrentIndex()
             input.Keys.onDownPressed: people.incrementCurrentIndex()
             Text {
+                id: show
                 anchors.right: enter.left
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 visible: password.text !== ""
                 text: password.shown ? "Hide" : "Show"
                 color: root.ink
-                opacity: 0.7
+                opacity: activeFocus ? 1 : 0.7
                 font.pixelSize: 12
+                font.underline: activeFocus
+                activeFocusOnTab: true
+                function use() {
+                    password.shown = !password.shown;
+                    password.input.forceActiveFocus();
+                }
+                Keys.onReturnPressed: use()
+                Keys.onEnterPressed: use()
+                Keys.onSpacePressed: use()
                 MouseArea {
                     anchors.fill: parent
                     anchors.margins: -8
-                    onClicked: {
-                        password.shown = !password.shown;
-                        password.input.forceActiveFocus();
-                    }
+                    onClicked: show.use()
                 }
             }
             // The same as the Enter key.
@@ -189,7 +203,13 @@ Rectangle {
                 width: 34
                 height: 34
                 radius: 17
-                color: press.containsMouse ? Qt.lighter(root.accent, 1.2) : root.accent
+                color: press.containsMouse || activeFocus ? Qt.lighter(root.accent, 1.2) : root.accent
+                border.width: activeFocus ? 2 : 0
+                border.color: root.ink
+                activeFocusOnTab: true
+                Keys.onReturnPressed: root.login()
+                Keys.onEnterPressed: root.login()
+                Keys.onSpacePressed: root.login()
                 Canvas {
                     anchors.centerIn: parent
                     width: 16
@@ -225,6 +245,18 @@ Rectangle {
                     height: 32
                     radius: 16
                     color: "#d91c1c1f"
+                    border.width: activeFocus ? 2 : 0
+                    border.color: root.ink
+                    activeFocusOnTab: true
+                    function use() {
+                        const what = modelData[1];
+                        if (what === 1) sddm.suspend();
+                        else if (what === 2) sddm.reboot();
+                        else sddm.powerOff();
+                    }
+                    Keys.onReturnPressed: use()
+                    Keys.onEnterPressed: use()
+                    Keys.onSpacePressed: use()
                     Text {
                         id: label
                         anchors.centerIn: parent
@@ -234,14 +266,45 @@ Rectangle {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: {
-                            const what = button.modelData[1];
-                            if (what === 1) sddm.suspend();
-                            else if (what === 2) sddm.reboot();
-                            else sddm.powerOff();
-                        }
+                        onClicked: button.use()
                     }
                 }
+            }
+        }
+    }
+
+    // Weston announces the pointer with the number 0 and Qt then shows none at all:
+    // clicks work, but nobody sees where. So the screen draws its own.
+    Item {
+        anchors.fill: parent
+        z: 100
+        HoverHandler {
+            id: mouse
+            blocking: false
+            cursorShape: Qt.BlankCursor
+        }
+        Canvas {
+            id: arrow
+            x: mouse.point.position.x - 1
+            y: mouse.point.position.y - 1
+            width: Math.max(26, Math.round(root.height / 42))
+            height: width
+            visible: mouse.hovered
+            onWidthChanged: requestPaint()
+            onPaint: {
+                const c = getContext("2d");
+                c.reset();
+                c.scale(width / 24, width / 24);
+                c.beginPath();
+                c.moveTo(1, 1); c.lineTo(1, 18); c.lineTo(5.6, 14); c.lineTo(8.6, 21);
+                c.lineTo(11.6, 19.8); c.lineTo(8.7, 13); c.lineTo(14.6, 13);
+                c.closePath();
+                c.fillStyle = "#0a0a0a";
+                c.fill();
+                c.strokeStyle = "#ffffff";
+                c.lineWidth = 1.5;
+                c.lineJoin = "round";
+                c.stroke();
             }
         }
     }

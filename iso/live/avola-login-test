@@ -30,8 +30,8 @@ case ${1:-} in
             printf '\033[2J\033[H\n  THE %s DOES NOT START. Nothing on this computer was changed.\n  Please take a photo of this, then restart with Ctrl+Alt+Del.\n\n' "$what"
             notes 25
             [[ $what == DESKTOP ]] && tail -qn 12 /home/liveuser/.cache/hyprland/hyprlandCrashReport*.txt | cut -c1-200
-        } > /dev/tty3
-        chvt 3
+        } > /dev/tty12    # above 6 no login prompt wipes the text away
+        chvt 12
         ;;
     report)
         busy=$(journalctl -b --no-pager | grep -c 'Login screen: try')
