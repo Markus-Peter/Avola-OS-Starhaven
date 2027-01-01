@@ -3,7 +3,7 @@
 ARG BASE
 FROM ${BASE}
 
-COPY test-user.sh boot-check.sh /usr/libexec/avola-vm/
+COPY test-user.sh boot-check.sh pretend-bluez.py /usr/libexec/avola-vm/
 COPY avola-test-user.service avola-boot-check.service /usr/lib/systemd/system/
 
 RUN chmod 0755 /usr/libexec/avola-vm/*.sh && \

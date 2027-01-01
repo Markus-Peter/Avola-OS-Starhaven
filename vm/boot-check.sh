@@ -308,6 +308,55 @@ sleep 20
 echo 1 > "$light"       # what the Fn keys do
 sleep 5
 [[ $(shell keylight level) == 1 ]] || problem "the slider does not follow the Fn keys: $(shell keylight level)"
+# Bluetooth: the real service must know who answers when a new device asks. It starts only
+# where there is an adapter, so Linux pretends to have one.
+modprobe hci_vhci || problem "no pretended Bluetooth adapter"
+exec 8<>/dev/vhci
+printf '\xff\x00' >&8
+sleep 2
+systemctl restart bluetooth.service
+sleep 5
+systemctl is-active --quiet bluetooth.service || problem "the Bluetooth service does not run"
+[[ $(shell pairing ready) == true ]] || problem "nobody answers when a new Bluetooth device asks"
+# Then a pretended service with a mouse, a speaker, a phone and a keyboard that want to pair.
+systemctl mask --runtime --now bluetooth.service
+exec 8>&-
+sleep 2
+python3 -I /usr/libexec/avola-vm/pretend-bluez.py > /run/bluez.log 2>&1 &
+bluez=$!
+sleep 4
+[[ $(shell pairing ready) == true ]] || problem "nobody answers after the Bluetooth service was restarted"
+shell pairing pair AA:00:00:00:00:01
+sleep 2
+shell pairing pair AA:00:00:00:00:02
+sleep 2
+shell pairing pair AA:00:00:00:00:03
+sleep 2
+[[ $(shell pairing asking) == *042137* ]] || problem "the number of the phone is not shown: $(shell pairing asking)"
+picture bluetooth-number
+shell pairing answer true ""
+sleep 1
+shell pairing pair AA:00:00:00:00:04
+sleep 2
+shell pairing answer true 9999
+sleep 2
+[[ $(shell pairing failed) == AA:00:00:00:00:04 ]] || problem "a wrong Bluetooth code is not reported"
+shell pairing pair AA:00:00:00:00:04
+sleep 2
+picture bluetooth-code
+shell pairing answer true 1234
+sleep 2
+shell panel toggle bluetooth
+sleep 2
+picture bluetooth
+shell panel toggle bluetooth
+cat /run/bluez.log
+for device in Mouse Speaker Phone Keyboard; do
+    grep -qx "PAIRED Test $device" /run/bluez.log || problem "the Bluetooth $device does not pair"
+    grep -qx "TRUSTED Test $device" /run/bluez.log || problem "the Bluetooth $device will not come back by itself"
+done
+kill "$bluez"
+systemctl unmask --runtime bluetooth.service
 shell settings tab system
 shell system part keyboard
 shell panel toggle settings
