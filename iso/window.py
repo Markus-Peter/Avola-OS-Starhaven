@@ -130,12 +130,12 @@ def main():
             for _ in range(40):
                 language = w.js("return document.documentElement.lang")
                 keyboard = w.js("return document.querySelector('#anaconda-screen-language-selected-keyboards')?.innerText ?? ''")
-                if language == "fr-fr" and keyboard:
+                if language.startswith("fr") and keyboard:
                     break
                 time.sleep(0.5)
             print("language:", language, "keyboard:", keyboard, flush=True)
-            if language != "fr-fr":
-                raise RuntimeError("the installer does not know the language chosen on the stick")
+            if not (language.startswith("fr") and keyboard.startswith("fr")):
+                raise RuntimeError("the installer does not know the language and keyboard chosen on the stick")
             w.picture("window-language")
         elif now.endswith("disk-encryption") or w.there("#disk-encryption-encrypt-devices"):
             w.click("#disk-encryption-encrypt-devices")
