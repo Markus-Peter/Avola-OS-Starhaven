@@ -96,6 +96,9 @@ done
 systemctl --global enable avola-dropbox-download.service avola-dropbox-places.path avola-app-update.timer
 # Our own Flathub set-up replaces Fedora's sources.
 systemctl mask flatpak-add-fedora-repos.service
+# Avola in a virtual machine: this helper reports the size of the screen without its scale, so the
+# pointer stood in the wrong place. Without it QEMU's own tablet is used, which is exact.
+systemctl mask spice-vdagentd.socket spice-vdagentd.service
 [[ -z $(getent group docker | cut -d: -f4) ]] || fail "the docker group must be empty: it is root without a password"
 for unit in docker.service cockpit.socket smb.service nmb.service winbind.service autofs.service; do
     state=$(systemctl is-enabled "$unit" 2>/dev/null || true)
