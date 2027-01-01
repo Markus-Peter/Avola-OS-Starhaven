@@ -655,6 +655,33 @@ shell settings screen "$before" 800
 sleep 3
 shell settings screenAnswer true
 sleep 3
+# A second screen, which Hyprland pretends to have: it goes to the left, keeps its side with
+# another scaling, and is there again after a reload.
+desk output create headless bootcheck
+sleep 4
+shell screens look
+sleep 2
+place() { desk monitors -j | python3 -I -c 'import json, sys
+m = {s["name"]: s for s in json.load(sys.stdin)}["bootcheck"]
+print("left" if abs(m["x"] + m["width"] / m["scale"]) < 2 else "elsewhere", m["scale"])'; }
+shell screens drag bootcheck -3000 0
+sleep 3
+shell settings screenAnswer true
+sleep 2
+[[ $(place) == left* ]] || problem "the second screen does not go to the left: $(shell screens where)"
+shell screens scale bootcheck 1.25
+sleep 3
+shell settings screenAnswer true
+sleep 2
+desk reload
+sleep 6
+[[ $(place) == "left 1.25" ]] || problem "the second screen does not keep its place: $(shell screens where)"
+shell panel toggle screens
+sleep 3
+picture arrange
+shell panel toggle screens
+desk output remove bootcheck
+sleep 4
 # The password window for administrator rights.
 desk dispatch "hl.dsp.exec_cmd('pkexec true')"
 sleep 5
