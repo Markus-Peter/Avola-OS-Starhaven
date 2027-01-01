@@ -656,6 +656,28 @@ shell settings screen "$before" 800
 sleep 3
 shell settings screenAnswer true
 sleep 3
+# Touchpad gestures: Hyprland takes them all, also after a change, and three fingers up open the app finder.
+[[ $(shell gestures answer) == ok ]] || problem "Hyprland does not take the gestures: $(shell gestures answer)"
+shell gestures choose 4 side ws
+sleep 2
+[[ $(shell gestures answer) == ok ]] || problem "a gesture cannot be changed: $(shell gestures answer)"
+shell settings set gestures '{}'
+sleep 2
+python3 -I /usr/libexec/avola-vm/pretend-touchpad.py &
+sleep 7
+desk layers | grep -q 'avola-popup' || problem "three fingers up do not open the app finder"
+picture gesture
+shell panel toggle launcher
+shell settings tab system
+shell system part gestures
+shell panel toggle settings
+sleep 2
+picture gestures-page
+shell panel toggle settings
+shell settings set workspaces 10
+sleep 2
+picture workspaces
+shell settings set workspaces 4
 # A second screen, which Hyprland pretends to have: it goes to the left, keeps its side with
 # another scaling, and is there again after a reload.
 desk output create headless bootcheck

@@ -111,9 +111,9 @@ hl.bind("XF86KbdBrightnessUp", hl.dsp.exec_cmd("quickshell ipc -p /usr/share/avo
 hl.bind("XF86KbdBrightnessDown", hl.dsp.exec_cmd("quickshell ipc -p /usr/share/avola/shell call keylight step -- -1"), held)
 
 -- Workspaces, as in Omarchy.
-for i = 1, 4 do
-    hl.bind("SUPER + " .. i, hl.dsp.focus({ workspace = i }))
-    hl.bind("SUPER + SHIFT + " .. i, hl.dsp.window.move({ workspace = i }))
+for i = 1, 10 do         -- 0 is the tenth
+    hl.bind("SUPER + " .. i % 10, hl.dsp.focus({ workspace = i }))
+    hl.bind("SUPER + SHIFT + " .. i % 10, hl.dsp.window.move({ workspace = i }))
 end
 
 -- Blur behind see-through bars and pop-ups (switched in Avola settings, Look).
