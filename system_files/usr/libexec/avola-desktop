@@ -4,6 +4,19 @@
 # screen comes back. So: start it again. SDDM ends the login screen 5 seconds after the login,
 # the card is free then at the latest.
 set -u
+# The language chosen in Avola settings, for the desktop and every program it starts.
+chosen=${XDG_CONFIG_HOME:-$HOME/.config}/avola/language
+if [[ -r $chosen ]]; then
+    names=()
+    while IFS='=' read -r name value; do
+        [[ $name =~ ^(LANG|LC_(TIME|NUMERIC|MONETARY|MEASUREMENT|PAPER|ADDRESS|TELEPHONE|NAME))$ && $value =~ ^[a-zA-Z_]+\.UTF-8$ ]] || continue
+        # A language this system does not know would give broken letters.
+        [[ -z $(LC_ALL=$value locale 2>&1 >/dev/null) ]] || continue
+        export "$name=$value"
+        names+=("$name")
+    done < "$chosen"
+    (( ${#names[@]} )) && { unset LANGUAGE LC_ALL; dbus-update-activation-environment --systemd "${names[@]}" 2>/dev/null; }
+fi
 reports=${XDG_CACHE_HOME:-$HOME/.cache}/hyprland
 say() { logger -t avola-desktop -- "$*"; }
 child=0 stop=0
