@@ -619,6 +619,10 @@ grep -q '^/flash/add urls=https%3A%2F%2Fexample.org%2Ffile.zip&' /run/jd.txt || 
 home=$(getent passwd test | cut -d: -f6)
 grep -q '^background' "$home/.config/avola/kitty.conf" || problem "the terminal got no colours"
 ls -d "$home"/.local/share/icons/avola-cursor-* || problem "there is no Supernova pointer"
+# Firefox and other programs of the older GTK get the colours part by part.
+grep -q '^headerbar.*@headerbar_bg_color' "$home/.config/gtk-3.0/gtk.css" || problem "older GTK programs do not get our colours"
+# Only a note: without this switch Firefox goes back to its own greys, and nothing breaks.
+grep -qa 'widget.gtk.libadwaita-colors.enabled' /usr/lib64/firefox/libxul.so || echo "NOTE: Firefox no longer knows the switch in avola.js"
 # X11 programs, such as Claude Desktop, are told about the same pointer.
 session env DISPLAY=:0 timeout 10 xrdb -query | grep -q "^Xcursor.theme:.*$(session gsettings get org.gnome.desktop.interface cursor-theme | tr -d "'")" \
     || problem "X11 programs do not get our pointer"
