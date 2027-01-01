@@ -46,7 +46,7 @@ for key, side in pairs({ left = "l", right = "r", up = "u", down = "d" }) do
     hl.bind("SUPER + " .. key, hl.dsp.focus({ direction = side }))
     hl.bind("SUPER + SHIFT + " .. key, hl.dsp.window.swap({ direction = side }))
 end
-hl.bind("SUPER + TAB", hl.dsp.focus({ workspace = "e+1" }))
+hl.bind("SUPER + TAB", function() hl.dispatch(hl.dsp.focus({ workspace = avola_workspace and "m+1" or "e+1" })) end)
 hl.bind("ALT + TAB", hl.dsp.window.cycle_next())
 hl.bind("SUPER + S", hl.dsp.workspace.toggle_special("scratch"))
 hl.bind("SUPER + ALT + S", hl.dsp.window.move({ workspace = "special:scratch" }))
@@ -110,10 +110,11 @@ hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl set 5%-"), held)
 hl.bind("XF86KbdBrightnessUp", hl.dsp.exec_cmd("quickshell ipc -p /usr/share/avola/shell call keylight step 1"), held)
 hl.bind("XF86KbdBrightnessDown", hl.dsp.exec_cmd("quickshell ipc -p /usr/share/avola/shell call keylight step -- -1"), held)
 
--- Workspaces, as in Omarchy.
+-- Workspaces, as in Omarchy. If each screen has its own ones, the shell says which number is meant.
 for i = 1, 10 do         -- 0 is the tenth
-    hl.bind("SUPER + " .. i % 10, hl.dsp.focus({ workspace = i }))
-    hl.bind("SUPER + SHIFT + " .. i % 10, hl.dsp.window.move({ workspace = i }))
+    local function here() return avola_workspace and avola_workspace(i) or i end
+    hl.bind("SUPER + " .. i % 10, function() hl.dispatch(hl.dsp.focus({ workspace = here() })) end)
+    hl.bind("SUPER + SHIFT + " .. i % 10, function() hl.dispatch(hl.dsp.window.move({ workspace = here() })) end)
 end
 
 -- Blur behind see-through bars and pop-ups (switched in Avola settings, Look).

@@ -703,6 +703,18 @@ shell panel toggle screens
 sleep 3
 picture arrange
 shell panel toggle screens
+# Each screen with its own workspaces: the second one counts from 11, and back again.
+shell workspaces own true
+sleep 4
+[[ $(shell workspaces answer) == ok ]] || problem "Hyprland does not take the workspaces: $(shell workspaces answer)"
+desk monitors -j | python3 -I -c 'import json, sys
+sys.exit(not all((s["activeWorkspace"]["id"] > 10) == (s["name"] == "bootcheck") for s in json.load(sys.stdin)))' \
+    || problem "the screens do not have their own workspaces: $(shell workspaces shown)"
+shell workspaces own false
+sleep 4
+desk monitors -j | python3 -I -c 'import json, sys
+sys.exit(any(s["activeWorkspace"]["id"] > 10 for s in json.load(sys.stdin)))' \
+    || problem "the screens do not share the workspaces again: $(shell workspaces shown)"
 desk output remove bootcheck
 sleep 4
 # The password window for administrator rights.
