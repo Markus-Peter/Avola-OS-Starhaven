@@ -329,6 +329,11 @@ sleep 2
 systemctl restart bluetooth.service
 sleep 5
 systemctl is-active --quiet bluetooth.service || problem "the Bluetooth service does not run"
+# The bars look for Bluetooth once, when they start. At this login there was none, so they start again.
+pkill -u test -x quickshell
+sleep 1
+desk dispatch "hl.dsp.exec_cmd('bash /usr/share/avola/shell/start.sh')"
+sleep 12
 [[ $(shell pairing ready) == true ]] || problem "nobody answers when a new Bluetooth device asks"
 # Then a pretended service with a mouse, a speaker, a phone and a keyboard that want to pair.
 systemctl mask --runtime --now bluetooth.service

@@ -135,6 +135,11 @@ class Manager(dbus.service.Object):
     def GetManagedObjects(self):
         return {thing._object_path: {thing.interface: thing.values} for thing in things}
 
+    # Like the real service: whoever was there before it hears of every device.
+    @dbus.service.signal("org.freedesktop.DBus.ObjectManager", signature="oa{sa{sv}}")
+    def InterfacesAdded(self, path, interfaces):
+        pass
+
 
 things = [
     Adapter(ADAPTER, "org.bluez.Adapter1", {
@@ -151,4 +156,6 @@ root = Root(bus, "/org/bluez")
 manager = Manager(bus, "/")
 name = dbus.service.BusName("org.bluez", bus)
 say("READY")
+for thing in things:
+    manager.InterfacesAdded(thing._object_path, {thing.interface: thing.values})
 GLib.MainLoop().run()
