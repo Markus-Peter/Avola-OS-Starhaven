@@ -24,8 +24,12 @@ systemctl is-enabled -q rpm-ostreed-automatic.timer || problem "updates are not 
 grep -h container-image-reference /ostree/deploy/*/deploy/*.origin
 grep -q '=ostree-image-signed:docker://' /ostree/deploy/*/deploy/*.origin || problem "updates would be taken without a signature"
 cat /proc/cmdline /etc/vconsole.conf
-grep -q 'vconsole.keymap=de' /proc/cmdline || problem "the disk password is not asked with a German keyboard"
-localectl status | grep -q 'X11 Layout: de' || problem "the new system has no German keyboard"
+# The test installs in French. The disk was opened with French keys, or we would not be here.
+grep -q 'vconsole.keymap=fr' /proc/cmdline || problem "the disk password is not asked with the chosen keyboard"
+grep -q 'avola.words=fr' /proc/cmdline || problem "the disk password is not asked in the chosen language"
+localectl status | grep -q 'X11 Layout: fr' || problem "the new system does not have the chosen keyboard"
+grep -q '^LANG="\?fr_FR' /etc/locale.conf || problem "the new system does not speak the chosen language"
+cat /var/log/avola-install/avola-post-boot.log
 journalctl -b --no-pager | grep -E 'Login screen:|start-up picture'
 grep -qw rhgb /proc/cmdline || problem "the start-up picture is not switched on"
 grep -E '^(PRETTY_NAME|VARIANT_ID)=' /etc/os-release

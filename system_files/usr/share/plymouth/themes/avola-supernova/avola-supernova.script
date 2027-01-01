@@ -62,6 +62,10 @@ field_y = bar_y - field_img.GetHeight() / 2 + 62 * k;    # room for the text bet
 field.SetPosition(cx - field_img.GetWidth() / 2, field_y, 20);
 dot_img = scaled("dot.png");
 prompt = Sprite(); prompt.SetZ(20);
+# avola-words lays the chosen language there (/run, seen from this folder).
+words_file = "../../../../../run/avola-words.png";
+if (!Image(words_file)) words_file = "words-en.png";
+words_img = scaled(words_file);
 for (i = 0; i < 32; i++) { dots[i] = Sprite(dot_img); dots[i].SetOpacity(0); dots[i].SetZ(21); }
 
 fun password_cb(text, bullets) {
@@ -69,9 +73,9 @@ fun password_cb(text, bullets) {
   track.SetOpacity(0);
   fill.SetOpacity(0);
   # systemd asks "Please enter passphrase for disk luks-<long id>:" – short here (Markus 24 Dec 2026); any other
-  # question (a PIN, a recovery key) keeps its own words
-  if (text.SubString(0, 32) == "Please enter passphrase for disk") text = "Encryption password";
-  prompt.SetImage(Image.Text(text, 0.8, 0.8, 0.83));
+  # question (a PIN, a recovery key) keeps its own words. Ours are pictures: no fonts for 9 languages in the start files.
+  if (text.SubString(0, 32) == "Please enter passphrase for disk") prompt.SetImage(words_img);
+  else prompt.SetImage(Image.Text(text, 0.8, 0.8, 0.83));
   prompt.SetPosition(cx - prompt.GetImage().GetWidth() / 2, field_y - prompt.GetImage().GetHeight() - 14 * k, 20);
   prompt.SetOpacity(1);
   n = bullets; if (n > 32) n = 32;

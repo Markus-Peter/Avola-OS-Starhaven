@@ -1,0 +1,9 @@
+[Unit]
+Description=Language of the start-up picture
+DefaultDependencies=no
+Before=plymouth-start.service
+ConditionKernelCommandLine=avola.words
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/avola-words

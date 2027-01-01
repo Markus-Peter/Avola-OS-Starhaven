@@ -1,5 +1,6 @@
 #!/usr/bin/python3
-# Test only: goes through the installer in its real window, as a person would.
+# Test only: goes through the installer in its real window, as a French person would: the language is
+# chosen on the first page, and the keyboard has to follow it everywhere.
 # Firefox is asked over its own test connection (Marionette) to press and to type.
 #   window.py <password of the disk> <password of the person>
 import base64
@@ -92,6 +93,19 @@ class Window:
         time.sleep(8)
 
 
+    def keys(self, css, mark, wanted):
+        """Real keys of the machine's keyboard (test.sh presses them), to see which layout counts."""
+        self.js("document.querySelector(arguments[0]).focus()", css)
+        print(f"ISOTEST TYPE {mark}", flush=True)
+        for _ in range(60):
+            time.sleep(0.5)
+            got = self.js("return document.querySelector(arguments[0]).value", css)
+            if len(got) >= len(wanted):
+                break
+        if got != wanted:
+            raise RuntimeError(f"the keyboard does not follow the language: {got} instead of {wanted}")
+
+
 def page(w):
     return w.js("const e = document.querySelector('.pf-m-current[id], [id].pf-m-current'); return e ? e.id : ''")
 
@@ -111,10 +125,20 @@ def main():
         if now in seen:
             raise RuntimeError(f"the installer stays on {now}: " + w.text())
         seen.append(now)
-        if now.endswith("disk-encryption") or w.there("#disk-encryption-encrypt-devices"):
+        if "language" in now:
+            w.click("[id^=anaconda-screen-language-language-option][id$=fr_FR]")
+            for _ in range(40):
+                time.sleep(0.5)
+                if w.js("return document.documentElement.lang") == "fr-fr":
+                    break
+            # The desktop waits until the installer has settled on a keyboard.
+            time.sleep(6)
+            print("keyboard:", w.js("return document.querySelector('#anaconda-screen-language-selected-keyboards')?.innerText"), flush=True)
+            w.picture("window-language")
+        elif now.endswith("disk-encryption") or w.there("#disk-encryption-encrypt-devices"):
             w.click("#disk-encryption-encrypt-devices")
             w.wait("#disk-encryption-password-field")
-            w.type("#disk-encryption-password-field", DISK)
+            w.keys("#disk-encryption-password-field", "disk", DISK)
             w.type("#disk-encryption-password-confirm-field", DISK)
         elif w.there("#anaconda-screen-accounts-create-account-user-name"):
             w.type("#anaconda-screen-accounts-create-account-full-name", "Test")
@@ -122,7 +146,7 @@ def main():
                 w.type("#anaconda-screen-accounts-create-account-user-name", "test")
             w.type("#anaconda-screen-accounts-create-account-password-field", PERSON)
             w.type("#anaconda-screen-accounts-create-account-password-confirm-field", PERSON)
-            if len(PERSON) < 6 and "great power comes great responsibility" not in w.text():
+            if len(PERSON) < 6 and "grand pouvoir implique de grandes" not in w.text():
                 print("ISOTEST PROBLEM: our words under the password are missing")
             w.picture("window-person")
         if "review" in now:
@@ -154,7 +178,7 @@ def main():
             print(f"{int(time.time() - start)} s: {text[-160:]}", flush=True)
             last = text
         if w.there("button[id*=reboot], button[id*=restart]") or w.js(
-                "return [...document.querySelectorAll('button')].some(b => /reboot|restart/i.test(b.innerText))"):
+                "return [...document.querySelectorAll('button')].some(b => /reboot|restart|red.marrer/i.test(b.innerText))"):
             break
     else:
         raise RuntimeError("the installation does not end")
@@ -162,7 +186,7 @@ def main():
     w.picture("window-end")
     os.sync()
     print("ISOTEST RESTART", flush=True)
-    w.js("[...document.querySelectorAll('button')].find(b => /reboot|restart/i.test(b.innerText)).click()")
+    w.js("[...document.querySelectorAll('button')].find(b => /reboot|restart|red.marrer/i.test(b.innerText)).click()")
 
 
 try:

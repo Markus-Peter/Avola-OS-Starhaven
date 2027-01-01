@@ -10,12 +10,15 @@ cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$work/vars.fd"
 monitor() { echo "$1" | sudo socat - "unix-connect:$work/monitor" >/dev/null || true; }
 press() { monitor "sendkey $1"; sleep 1; }
 word() { local i; for (( i = 0; i < ${#1}; i++ )); do monitor "sendkey ${1:i:1}"; sleep 0.3; done; sleep 0.5; }
-# The keyboard in the machine is German: the keys that give these letters there.
-german() {
-    local i key
+# The stick types German until a language is chosen; the installation is French.
+# These are the keys that give the letters there.
+german() { typing "$1" 'y=z z=y -=slash'; }
+french() { typing "$1" 'a=q q=a z=w w=z -=6 1=shift-1'; }
+typing() {
+    local i key pair
     for (( i = 0; i < ${#1}; i++ )); do
         key=${1:i:1}
-        case $key in y) key=z ;; z) key=y ;; -) key=slash ;; esac
+        for pair in $2; do if [[ $pair == "$key="* ]]; then key=${pair#*=}; break; fi; done
         monitor "sendkey $key"; sleep 0.3
     done
     sleep 0.5
@@ -75,7 +78,7 @@ UNIT
             sleep 15
             sudo grep -aq 'ISOTEST start' "$work/$name.log" 2>/dev/null && break
             monitor "screendump $PWD/iso-disk-password-$try.png -f png"
-            german zydisk-1
+            french zydisk-1
             sleep 1
             monitor "screendump $PWD/iso-disk-typed-$try.png -f png"
             monitor "sendkey ret"
@@ -87,7 +90,8 @@ UNIT
             done_marks+=" $mark"
             sleep 3
             case $mark in
-                login) german zy-1; press ret ;;
+                login) if [[ $name == installed ]]; then french zy-1; else german zy-1; fi; press ret ;;
+                disk) french zydisk-1 ;;
                 driverkey|driverkey-again) word avolatest12; press ret; word avolatest12; press ret ;;
                 enter|enter-again) press ret ;;
                 escape) press esc ;;

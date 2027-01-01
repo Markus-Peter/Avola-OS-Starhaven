@@ -8,7 +8,7 @@ through the input, never as an argument.
   avola-admin password <login>                          password on the input
   avola-admin remove <login> keep|delete                keep or delete the files
   avola-admin keyboard <layout>                         for the login screen, "de" or "de:nodeadkeys"
-  avola-admin language de_AT                            for the login screen and new users
+  avola-admin language de_AT                            for the disk password, login screen and new users
   avola-admin zone Europe/Vienna
   avola-admin internet-time on|off
   avola-admin clock "2027-01-31 18:30:00"
@@ -127,7 +127,7 @@ def keyboard(layout):
     if layout not in known:
         stop("This layout is not known.")
     run("localectl", "set-x11-keymap", code, "", variant)
-    lines = [line for line in WESTON.read_text().splitlines() if not re.match(r"keymap_(layout|variant)=", line)]
+    lines = [line for line in WESTON.read_text().splitlines() if not re.match(r"keymap_(layout|variant|options)=", line)]
     at = lines.index("[keyboard]") + 1
     lines[at:at] = [f"keymap_layout={code}"] + ([f"keymap_variant={variant}"] if variant else [])
     WESTON.write_text("\n".join(lines) + "\n")
@@ -138,6 +138,7 @@ def language(code):
     if not re.fullmatch(r"[a-z]{2,3}_[A-Z]{2}", code) or code.lower() + ".utf8" not in known:
         stop("This language is not known.")
     run("localectl", "set-locale", f"LANG={code}.UTF-8")
+    run("/usr/libexec/avola-start-words", code)
 
 
 def zone(name):
@@ -169,8 +170,8 @@ def driver_key():
     """Asks the computer's firmware to trust our driver key; the blue screen at the next start confirms it."""
     cert = "/usr/share/avola/keys/avola-mok.der"
     password = sys.stdin.readline().rstrip("\n")
-    if not re.fullmatch(r"[a-xA-X0-9]{6,16}", password):
-        stop("6 to 16 characters: only the letters a to x and numbers.")
+    if not re.fullmatch(r"[!-~]{6,16}", password):
+        stop("6 to 16 characters, without spaces.")
     def mokutil(*args, text=None):
         done = subprocess.run(["mokutil", *args], input=text, capture_output=True, text=True, check=False)
         return done.stdout + done.stderr

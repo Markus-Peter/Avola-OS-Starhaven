@@ -692,8 +692,21 @@ cat /tmp/weston.before > /etc/sddm/avola-weston.ini
 desk reload
 sleep 2
 desk getoption input:kb_layout | grep -qw de || problem "the German keyboard does not come back"
+# The language of one person, and of the whole computer.
+mkdir -p /run/entries
+printf 'title Avola\noptions root=x vconsole.keymap=de\nlinux /x\n' > /run/entries/a.conf
+AVOLA_ENTRIES=/run/entries /usr/libexec/avola-start-words pt_BR && AVOLA_ENTRIES=/run/entries /usr/libexec/avola-start-words de_AT
+[[ $(grep '^options' /run/entries/a.conf) == 'options root=x vconsole.keymap=de avola.words=de' ]] || problem "the boot entry does not get the language of the disk password"
 # Thunderbolt: its service answers, also without such a port.
 timeout 20 boltctl domains >/dev/null || problem "the Thunderbolt service does not start"
+# The language page opens; its choice is a file that the next login reads.
+shell settings tab system
+shell system part language
+shell panel toggle settings
+sleep 3
+[[ $(shell panel opened) == *language ]] || problem "the language page does not open: $(shell panel opened)"
+picture language-page
+shell panel toggle settings
 # Touchpad gestures: Hyprland takes them all, also after a change, and three fingers up open the app finder.
 [[ $(shell gestures answer) == ok ]] || problem "Hyprland does not take the gestures: $(shell gestures answer)"
 shell gestures choose 4 side ws

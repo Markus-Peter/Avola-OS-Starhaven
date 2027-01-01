@@ -15,6 +15,8 @@ if file then
     for what, value in file:read("a"):gmatch('"Xkb(%a+)"%s+"([^"]*)"') do keyboard[what] = value end
     file:close()
 end
+-- Two layouts, for example Russian beside English, need keys to change between them.
+if keyboard.Layout:find(",") and keyboard.Options == "" then keyboard.Options = "grp:alt_shift_toggle" end
 
 hl.config({
     input = {
