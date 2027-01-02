@@ -40,6 +40,10 @@ pgrep -f 'avola-login-test report' >/dev/null || problem "the login test does no
 echo "ISOTEST SCREEN login-test-report"
 sleep 10
 journalctl -b --no-pager | grep -E 'Login screen:|Desktop:|start-up picture'
-[[ $ok == 1 ]] && echo "ISOTEST LOGIN OK"
+[[ $ok == 1 ]] && echo "ISOTEST LOGIN OK" || {
+    journalctl -b --no-pager -o short-precise | grep -v ' audit\[' | grep -iE 'avola-desktop|hyprland|sddm|weston|coredump|drm|logind' | cut -c1-240 | tail -n 150
+    coredumpctl info --no-pager 2>/dev/null | head -n 80
+    head -c 5000 /home/liveuser/.cache/hyprland/hyprlandCrashReport* 2>/dev/null
+}
 sync
 systemctl poweroff

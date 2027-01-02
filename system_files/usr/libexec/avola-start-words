@@ -1,0 +1,30 @@
+#!/usr/bin/bash
+# avola-start-words de_AT: the disk password is asked in this language from the next start.
+# It is a kernel argument in the boot entries; updates take it along. Run by the installer and by
+# "Use this language on the login screen too".
+set -euo pipefail
+[[ ${1:-} =~ ^[a-z]{2,3}_[A-Z]{2}$ ]] || { echo "say a language like de_AT" >&2; exit 2; }
+words=en
+for code in "$1" "${1%%_*}"; do
+    if [[ -s /usr/share/plymouth/themes/avola-supernova/words-$code.png ]]; then words=$code; break; fi
+done
+entries=${AVOLA_ENTRIES:-/boot/loader/entries}
+shopt -s nullglob
+files=("$entries"/*.conf)
+(( ${#files[@]} )) || { echo "no boot entries in $entries"; exit 0; }
+place=$(findmnt -n -o TARGET --target "$entries" | tail -n 1)
+if [[ ,$(findmnt -n -o OPTIONS --target "$entries" | tail -n 1), == *,ro,* ]]; then
+    mount -o remount,rw "$place"
+    trap 'mount -o remount,bind,ro "$place" || true' EXIT
+fi
+for file in "${files[@]}"; do
+    sed -E "/^options /{s/ avola\.words=[^ ]*//g;s/\$/ avola.words=$words/}" "$file" > "$file.new"
+    # Never swap a boot entry for a broken one.
+    if [[ $(grep -c . "$file.new") == "$(grep -c . "$file")" ]] && grep -q "^options .* avola\.words=$words\$" "$file.new"; then
+        mv -f "$file.new" "$file"
+    else
+        rm -f "$file.new"
+    fi
+done
+sync -f "$entries"
+echo "the disk password is asked in: $words"

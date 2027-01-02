@@ -239,6 +239,18 @@ after=$(folders)
 [[ $after == avola-folders-* && $after != "$before" ]] || problem "the folders do not follow the theme: $before, $after"
 echo "BOOTCHECK SCREEN folders-midgard"
 sleep 15
+# "Open in Terminal": Files loads add-ons, ours can be read, and the terminal starts in the folder.
+[[ $(AVOLA_LANG=de python3 -B /usr/share/avola/shell/words.py 'Shut down') != 'Shut down' ]] || problem "the word book for other languages is missing"
+grep -q 'nautilus-python' /proc/"$(pgrep -x nautilus | head -n1)"/maps || problem "Files does not load add-ons"
+python3 -I -c 'compile(open("/usr/share/nautilus-python/extensions/avola-terminal.py").read(), "x", "exec")' \
+    || problem "the add-on for Open in Terminal cannot be read"
+mkdir -p "/tmp/boot check"
+session bash /usr/share/avola/shell/default-terminal.sh "/tmp/boot check" >/dev/null 2>&1 &
+sleep 6
+found=
+for p in $(pgrep -u test bash); do [[ $(readlink "/proc/$p/cwd") == "/tmp/boot check" ]] && found=$p; done
+[[ -n $found ]] || problem "the terminal does not open in the chosen folder"
+[[ -z $found ]] || kill -HUP "$found"
 session nautilus -q
 # App icons in the theme's colours, as PTLA-portal draws them: dock and search must take them at
 # once, follow a new theme, and go back.
@@ -308,6 +320,60 @@ sleep 20
 echo 1 > "$light"       # what the Fn keys do
 sleep 5
 [[ $(shell keylight level) == 1 ]] || problem "the slider does not follow the Fn keys: $(shell keylight level)"
+# Bluetooth: the real service must know who answers when a new device asks. It starts only
+# where there is an adapter, so Linux pretends to have one.
+modprobe hci_vhci || problem "no pretended Bluetooth adapter"
+exec 8<>/dev/vhci
+printf '\xff\x00' >&8
+sleep 2
+systemctl restart bluetooth.service
+sleep 5
+systemctl is-active --quiet bluetooth.service || problem "the Bluetooth service does not run"
+# The bars look for Bluetooth once, when they start. At this login there was none, so they start again.
+pkill -u test -x quickshell
+sleep 1
+desk dispatch "hl.dsp.exec_cmd('bash /usr/share/avola/shell/start.sh')"
+sleep 12
+[[ $(shell pairing ready) == true ]] || problem "nobody answers when a new Bluetooth device asks"
+# Then a pretended service with a mouse, a speaker, a phone and a keyboard that want to pair.
+systemctl mask --runtime --now bluetooth.service
+exec 8>&-
+sleep 2
+python3 -I /usr/libexec/avola-vm/pretend-bluez.py > /run/bluez.log 2>&1 &
+bluez=$!
+sleep 4
+[[ $(shell pairing ready) == true ]] || problem "nobody answers after the Bluetooth service was restarted"
+shell pairing pair AA:00:00:00:00:01
+sleep 2
+shell pairing pair AA:00:00:00:00:02
+sleep 2
+shell pairing pair AA:00:00:00:00:03
+sleep 2
+[[ $(shell pairing asking) == *042137* ]] || problem "the number of the phone is not shown: $(shell pairing asking)"
+picture bluetooth-number
+shell pairing answer true ""
+sleep 1
+shell pairing pair AA:00:00:00:00:04
+sleep 2
+shell pairing answer true 9999
+sleep 2
+[[ $(shell pairing failed) == AA:00:00:00:00:04 ]] || problem "a wrong Bluetooth code is not reported"
+shell pairing pair AA:00:00:00:00:04
+sleep 2
+picture bluetooth-code
+shell pairing answer true 1234
+sleep 2
+shell panel toggle bluetooth
+sleep 2
+picture bluetooth
+shell panel toggle bluetooth
+cat /run/bluez.log
+for device in Mouse Speaker Phone Keyboard; do
+    grep -qx "PAIRED Test $device" /run/bluez.log || problem "the Bluetooth $device does not pair"
+    grep -qx "TRUSTED Test $device" /run/bluez.log || problem "the Bluetooth $device will not come back by itself"
+done
+kill "$bluez"
+systemctl unmask --runtime bluetooth.service
 shell settings tab system
 shell system part keyboard
 shell panel toggle settings
@@ -423,6 +489,7 @@ desk getoption misc:disable_hyprland_logo | grep -qE '(int: 1|true)' || problem 
 session gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
     | grep -q 'org.freedesktop.portal.ScreenCast' || problem "programs cannot share the screen"
 session voxtype --version || problem "dictation does not start"
+[[ $(session voxtype config get output.mode) == paste ]] || problem "dictation types instead of pasting"
 docker version >/dev/null || problem "Docker does not answer"
 virsh -c qemu:///system list >/dev/null || problem "virtual machines do not answer"
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -558,6 +625,13 @@ grep -q '^/flash/add urls=https%3A%2F%2Fexample.org%2Ffile.zip&' /run/jd.txt || 
 home=$(getent passwd test | cut -d: -f6)
 grep -q '^background' "$home/.config/avola/kitty.conf" || problem "the terminal got no colours"
 ls -d "$home"/.local/share/icons/avola-cursor-* || problem "there is no Supernova pointer"
+# Firefox and other programs of the older GTK get the colours part by part.
+grep -q '^headerbar.*@headerbar_bg_color' "$home/.config/gtk-3.0/gtk.css" || problem "older GTK programs do not get our colours"
+# Only a note: without this switch Firefox goes back to its own greys, and nothing breaks.
+grep -qa 'widget.gtk.libadwaita-colors.enabled' /usr/lib64/firefox/libxul.so || echo "NOTE: Firefox no longer knows the switch in avola.js"
+# X11 programs, such as Claude Desktop, are told about the same pointer.
+session env DISPLAY=:0 timeout 10 xrdb -query | grep -q "^Xcursor.theme:.*$(session gsettings get org.gnome.desktop.interface cursor-theme | tr -d "'")" \
+    || problem "X11 programs do not get our pointer"
 # Light, another background and another picture.
 shell settings set mode '"light"'
 shell settings set surface '"glacier"'
@@ -606,6 +680,99 @@ shell settings screen "$before" 800
 sleep 3
 shell settings screenAnswer true
 sleep 3
+# The keyboard chosen in the installer counts for the login screen and for the desktop.
+shell settings set kbLayout ""
+shell settings set kbSecond ""
+keyboard=/etc/X11/xorg.conf.d/00-keyboard.conf
+cp "$keyboard" /tmp/keyboard.before
+cp /etc/sddm/avola-weston.ini /tmp/weston.before
+sed -i 's/"XkbLayout" "[^"]*"/"XkbLayout" "fr"/' "$keyboard"
+/usr/libexec/avola-login-screen --wait
+grep -qx 'keymap_layout=fr' /etc/sddm/avola-weston.ini || problem "the login screen does not follow the keyboard of the installer"
+desk reload
+sleep 2
+desk getoption input:kb_layout | grep -qw fr || problem "the desktop does not follow the keyboard of the installer"
+cat /tmp/keyboard.before > "$keyboard"
+cat /tmp/weston.before > /etc/sddm/avola-weston.ini
+desk reload
+sleep 2
+desk getoption input:kb_layout | grep -qw de || problem "the German keyboard does not come back"
+# The language of one person, and of the whole computer.
+mkdir -p /run/entries
+printf 'title Avola\noptions root=x vconsole.keymap=de\nlinux /x\n' > /run/entries/a.conf
+AVOLA_ENTRIES=/run/entries /usr/libexec/avola-start-words pt_BR && AVOLA_ENTRIES=/run/entries /usr/libexec/avola-start-words de_AT
+[[ $(grep '^options' /run/entries/a.conf) == 'options root=x vconsole.keymap=de avola.words=de' ]] || problem "the boot entry does not get the language of the disk password"
+# Thunderbolt: its service answers, also without such a port.
+timeout 20 boltctl domains >/dev/null || problem "the Thunderbolt service does not start"
+# The language page opens; its choice is a file that the next login reads.
+shell settings tab system
+shell system part language
+shell panel toggle settings
+sleep 3
+[[ $(shell panel opened) == *language ]] || problem "the language page does not open: $(shell panel opened)"
+picture language-page
+shell panel toggle settings
+# Touchpad gestures: Hyprland takes them all, also after a change, and three fingers up open the app finder.
+[[ $(shell gestures answer) == ok ]] || problem "Hyprland does not take the gestures: $(shell gestures answer)"
+shell gestures choose 4 side ws
+sleep 2
+[[ $(shell gestures answer) == ok ]] || problem "a gesture cannot be changed: $(shell gestures answer)"
+shell settings set gestures '{}'
+sleep 2
+python3 -I /usr/libexec/avola-vm/pretend-touchpad.py &
+sleep 7
+desk layers | grep -q 'avola-popup' || problem "three fingers up do not open the app finder"
+picture gesture
+shell panel toggle launcher
+shell settings tab system
+shell system part gestures
+shell panel toggle settings
+sleep 2
+picture gestures-page
+shell panel toggle settings
+shell settings set workspaces 10
+sleep 2
+picture workspaces
+shell settings set workspaces 4
+# A second screen, which Hyprland pretends to have: it goes to the left, keeps its side with
+# another scaling, and is there again after a reload.
+desk output create headless bootcheck
+sleep 4
+shell screens look
+sleep 2
+place() { desk monitors -j | python3 -I -c 'import json, sys
+m = {s["name"]: s for s in json.load(sys.stdin)}["bootcheck"]
+print("left" if abs(m["x"] + m["width"] / m["scale"]) < 2 else "elsewhere", m["scale"])'; }
+shell screens drag bootcheck -3000 0
+sleep 3
+shell settings screenAnswer true
+sleep 2
+[[ $(place) == left* ]] || problem "the second screen does not go to the left: $(shell screens where)"
+shell screens scale bootcheck 1.25
+sleep 3
+shell settings screenAnswer true
+sleep 2
+desk reload
+sleep 6
+[[ $(place) == "left 1.25" ]] || problem "the second screen does not keep its place: $(shell screens where)"
+shell panel toggle screens
+sleep 3
+picture arrange
+shell panel toggle screens
+# Each screen with its own workspaces: the second one counts from 11, and back again.
+shell workspaces own true
+sleep 4
+[[ $(shell workspaces answer) == ok ]] || problem "Hyprland does not take the workspaces: $(shell workspaces answer)"
+desk monitors -j | python3 -I -c 'import json, sys
+sys.exit(not all((s["activeWorkspace"]["id"] > 10) == (s["name"] == "bootcheck") for s in json.load(sys.stdin)))' \
+    || problem "the screens do not have their own workspaces: $(shell workspaces shown)"
+shell workspaces own false
+sleep 4
+desk monitors -j | python3 -I -c 'import json, sys
+sys.exit(any(s["activeWorkspace"]["id"] > 10 for s in json.load(sys.stdin)))' \
+    || problem "the screens do not share the workspaces again: $(shell workspaces shown)"
+desk output remove bootcheck
+sleep 4
 # The password window for administrator rights.
 desk dispatch "hl.dsp.exec_cmd('pkexec true')"
 sleep 5
@@ -989,6 +1156,9 @@ new_window() { [[ -n $(comm -13 <(echo "$before") <(windows)) ]]; }
 for app in claude-desktop vscode sublime-text chatgpt proton-pass proton-mail proton-authenticator; do
     entry="$home/.local/share/applications/avola-$app.desktop"
     [[ -f $entry ]] || continue
+    if [[ -n $(find "$home/.local/share/avola/apps/$app" -name chrome_100_percent.pak -print -quit) ]]; then
+        grep -q '^Exec=.*gnome-libsecret' "$entry" || problem "$app does not use the password store"
+    fi
     before=$(windows)
     shell launcher start "avola-$app"
     for (( waited = 0; waited < 60; waited += 5 )); do

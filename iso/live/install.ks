@@ -40,9 +40,10 @@ efibootmgr
 systemctl set-default graphical.target
 %end
 
-# Our boot menu from the first start on.
-%post
+# Our boot menu from the first start on, and the disk password in the chosen language.
+%post --log=/tmp/avola-post-boot.log
 /usr/libexec/avola-boot-menu
+/usr/libexec/avola-start-words "$(sed -nE 's/^LANG="?([a-z]+_[A-Z]+).*/\1/p' /etc/locale.conf)"
 %end
 
 # For avola-install: something was installed, so the request for the driver key stays.

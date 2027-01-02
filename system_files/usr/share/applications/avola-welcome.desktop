@@ -1,7 +1,23 @@
 [Desktop Entry]
 Type=Application
 Name=Welcome to Avola
+Name[de]=Willkommen bei Avola
+Name[es]=Te damos la bienvenida a Avola
+Name[fr]=Bienvenue dans Avola
+Name[hi]=Avola में आपका स्वागत है
+Name[it]=Ti diamo il benvenuto in Avola
+Name[pt_BR]=Boas-vindas ao Avola
+Name[ru]=Добро пожаловать в Avola
+Name[zh_CN]=欢迎使用 Avola
 Comment=A short tour of what Avola adds
+Comment[de]=Eine kurze Tour durch das, was Avola hinzufügt
+Comment[es]=Un breve recorrido por lo que añade Avola
+Comment[fr]=Une courte visite de ce qu'Avola ajoute
+Comment[hi]=Avola जो जोड़ता है, उसका छोटा टूर
+Comment[it]=Un breve tour di ciò che Avola aggiunge
+Comment[pt_BR]=Um breve tour pelo que o Avola acrescenta
+Comment[ru]=Короткий обзор того, что добавляет Avola
+Comment[zh_CN]=简短了解 Avola 添加的功能
 Exec=quickshell ipc -p /usr/share/avola/shell call welcome open
 Icon=help-about
 Categories=System;

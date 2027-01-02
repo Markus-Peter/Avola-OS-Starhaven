@@ -4,6 +4,15 @@
 # stays without a login screen, a black picture for ever. So: wait, and start again if need be.
 set -u
 if [[ ${1:-} == --wait ]]; then    # before SDDM starts: until the start-up picture is really gone
+    # The login screen types like the rest of the system, also after a choice in the installer.
+    chosen() { sed -n "s/^[^#]*\"Xkb$1\"[[:space:]]*\"\([A-Za-z0-9_,:-]*\)\".*/\1/p" "${AVOLA_KEYBOARD:-/etc/X11/xorg.conf.d/00-keyboard.conf}" 2>/dev/null | head -n1; }
+    ini=${AVOLA_WESTON:-/etc/sddm/avola-weston.ini} layout=$(chosen Layout) variant=$(chosen Variant) options=$(chosen Options)
+    # Two layouts, for example Russian beside English, need keys to change between them.
+    [[ $layout == *,* && -z $options ]] && options=grp:alt_shift_toggle
+    if [[ -n $layout ]]; then
+        sed -i -e '/^keymap_\(layout\|variant\|options\)=/d' \
+            -e "s/^\[keyboard\]\$/&\nkeymap_layout=$layout${variant:+\\nkeymap_variant=$variant}${options:+\\nkeymap_options=$options}/" "$ini"
+    fi
     for (( i = 0; i < 100; i++ )); do
         if ! pgrep -x plymouthd >/dev/null; then
             echo "The start-up picture let go of the screen after $(( i * 100 )) ms."

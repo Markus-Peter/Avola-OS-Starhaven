@@ -1,7 +1,23 @@
 [Desktop Entry]
 Type=Application
 Name=Install Avola
+Name[de]=Avola installieren
+Name[es]=Instalar Avola
+Name[fr]=Installer Avola
+Name[hi]=Avola इंस्टॉल करें
+Name[it]=Installa Avola
+Name[pt_BR]=Instalar o Avola
+Name[ru]=Установить Avola
+Name[zh_CN]=安装 Avola
 Comment=Install Avola Starhaven on this computer
+Comment[de]=Avola Starhaven auf diesem Computer installieren
+Comment[es]=Instalar Avola Starhaven en este equipo
+Comment[fr]=Installer Avola Starhaven sur cet ordinateur
+Comment[hi]=इस कंप्यूटर पर Avola Starhaven इंस्टॉल करें
+Comment[it]=Installa Avola Starhaven su questo computer
+Comment[pt_BR]=Instalar o Avola Starhaven neste computador
+Comment[ru]=Установить Avola Starhaven на этот компьютер
+Comment[zh_CN]=在此电脑上安装 Avola Starhaven
 Exec=/usr/bin/avola-install
 Icon=drive-harddisk
 Categories=System;

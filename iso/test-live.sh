@@ -40,9 +40,17 @@ give_key() {    # <"" or "-again">
 # First the question: try or install? Escape means try, and nothing may happen then.
 if until_true 240 welcoming; then
     sleep 15
+    [[ $(ipc stick chosen) == "en_US us" ]] || problem "the stick does not start in American English: $(ipc stick chosen)"
     picture try-install
+    # The rest of this test is French.
+    ipc stick choose fr_FR fr
+    sleep 5
+    localectl status | grep -q 'X11 Layout: fr' || problem "the keyboard of the first window does not count"
+    picture try-install-french
     echo "ISOTEST TYPE escape"
-    sleep 12
+    sleep 25
+    pgrep -u liveuser -x quickshell >/dev/null || problem "the bars do not come back in the chosen language"
+    tr '\0' '\n' < "/proc/$(pgrep -u liveuser -x quickshell | head -n 1)/environ" | grep -qx 'LANG=fr_FR.UTF-8' || problem "the desktop on the stick does not speak the chosen language"
     welcoming && problem "the question try or install does not close"
     asking && problem "trying asks for a password"
     requested && problem "trying asks the computer for something"

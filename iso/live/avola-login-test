@@ -1,6 +1,6 @@
 #!/usr/bin/bash
 # Stick only, boot entry "Test the login screen": shows the login screen of the installed system
-# on this computer without installing anything. Password: zy-1 (it also shows whether the keyboard is German).
+# on this computer without installing anything. Password: avola1, the same keys on a German and an American keyboard.
 set -u
 notes() {
     journalctl -b -o short-precise --no-pager |
@@ -10,7 +10,7 @@ notes() {
 case ${1:-} in
     prepare)
         rm -f /etc/sddm.conf.d/90-live.conf
-        echo 'liveuser:zy-1' | chpasswd
+        echo 'liveuser:avola1' | chpasswd
         start=/home/liveuser/.config/autostart
         rm -f "$start/avola-install.desktop"
         printf '[Desktop Entry]\nType=Application\nName=Login test\nExec=kitty --class avola-login-test --title "Login test" /usr/libexec/avola-login-test report\n' \

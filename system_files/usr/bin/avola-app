@@ -103,7 +103,7 @@ desktop_claude-desktop() { # <app dir>
 Type=Application
 Name=Claude Desktop
 Comment=Claude Desktop for Linux (community repackaging, installed by avola-app)
-Exec="$1/AppRun" %u
+Exec=env CLAUDE_PASSWORD_STORE=gnome-libsecret "$1/AppRun" %u
 Icon=${icon:-claude}
 Terminal=false
 Categories=Network;Utility;
@@ -138,7 +138,7 @@ Type=Application
 Name=Visual Studio Code
 GenericName=Text Editor
 Comment=Microsoft's VS Code, installed by avola-app
-Exec="$1/code" %F
+Exec="$1/code" --password-store=gnome-libsecret %F
 Icon=$1/resources/app/resources/linux/code.png
 Terminal=false
 Categories=Development;IDE;TextEditor;
@@ -148,7 +148,7 @@ Actions=new-empty-window;
 
 [Desktop Action new-empty-window]
 Name=New Empty Window
-Exec="$1/code" --new-window %F
+Exec="$1/code" --password-store=gnome-libsecret --new-window %F
 EOF
 }
 
@@ -283,6 +283,9 @@ def icon(name):
             best = (score, f)
     return final + best[1][len(root):] if best else name
 
+# Electron knows the password store of GNOME and KDE only; on Hyprland it has to be told, or it
+# keeps passwords unprotected. Programs of another kind would not understand the word.
+electron = any("chrome_100_percent.pak" in files for _, _, files in os.walk(root))
 out, section = [], None
 for line in lines:
     if line.startswith("["):
@@ -296,7 +299,8 @@ for line in lines:
             sys.exit("empty Exec line in the menu entry")
         if any(not re.fullmatch(r"[A-Za-z0-9%_=.,:/+-]+", a) for a in words[1:]):
             sys.exit("unexpected arguments in the menu entry")
-        line = "Exec=" + " ".join(['"' + resolve(words[0].strip('"')) + '"'] + words[1:])
+        line = "Exec=" + " ".join(['"' + resolve(words[0].strip('"')) + '"']
+                                  + (["--password-store=gnome-libsecret"] if electron else []) + words[1:])
     elif key == "Icon" and section == "[Desktop Entry]":
         line = "Icon=" + icon(line.split("=", 1)[1].strip())
     out.append(line)

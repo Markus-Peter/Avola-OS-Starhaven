@@ -24,11 +24,13 @@ printf '[Autologin]\nUser=liveuser\nSession=hyprland.desktop\n' > /etc/sddm.conf
 test -f /usr/share/wayland-sessions/hyprland.desktop
 install -Dm644 "$live/50-live.rules" /etc/polkit-1/rules.d/50-live.rules
 touch /usr/share/avola/live
-# The installer's page takes the keyboard from the chosen language, over every other setting: English
-# meant an English keyboard, also for the disk password. German first; the page can still change it.
-keyboard=$(python3 -c 'from pyanaconda.modules.localization import localization as l; print(l.__file__)')
-sed -i 's/^        layouts = get_locale_keyboards(self.language)$/        layouts = ["de"]/' "$keyboard"
-[[ $(grep -c '^        layouts = \["de"\]$' "$keyboard") == 1 ]]
+# The stick starts in American English with an American keyboard. Its first window asks for both, and
+# the installer's page opens with the answer.
+printf 'LANG=en_US.UTF-8\n' > /etc/locale.conf
+printf 'KEYMAP=us\n' > /etc/vconsole.conf
+sed -i 's/"XkbLayout" "[^"]*"/"XkbLayout" "us"/' /etc/X11/xorg.conf.d/00-keyboard.conf
+grep -q '"XkbLayout" "us"' /etc/X11/xorg.conf.d/00-keyboard.conf
+python3 -I "$live/installer-keyboard.py" "$(python3 -c 'from pyanaconda.modules.localization import localization as l; print(l.__file__)')"
 # The boot entry that only shows the login screen.
 install -Dm755 "$live/avola-login-test" /usr/libexec/avola-login-test
 command -v chvt
@@ -84,10 +86,8 @@ install -Dm644 /dev/null /etc/skel/.local/state/avola/ptla-startup.off
 # The words below the first user's password (the disk's needs 6 characters and keeps its own).
 # The page is packed, so it is opened, changed and packed again.
 page=/usr/share/cockpit/anaconda-webui/index.js
-new='. With great power comes great responsibility.'
 if [[ -f $page.gz ]]; then gunzip "$page.gz"; fi
-sed -i -E 's/\("Must be at least \$0 characters"\),([A-Za-z_$]+)\["min-length"\]\.v\)/&+(\1["min-length"].v<6?"'"$new"'":"")/' "$page"
-[[ $(grep -o "$new" "$page" | wc -l) == 1 ]]
+python3 -I "$live/installer-words.py" "$page"
 gzip -9n "$page"
 
 # The installer's window in Supernova's colours.
@@ -133,7 +133,7 @@ grub2:
     - name: "Try or install (safe graphics)"
       linux: "/images/pxeboot/vmlinuz $common nomodeset"
       initrd: "/images/pxeboot/initrd.img"
-    - name: "Test the login screen, password zy-1"
+    - name: "Test the login screen, password avola1"
       linux: "/images/pxeboot/vmlinuz $common avola.logintest"
       initrd: "/images/pxeboot/initrd.img"
 YAML

@@ -4,6 +4,19 @@
 # screen comes back. So: start it again. SDDM ends the login screen 5 seconds after the login,
 # the card is free then at the latest.
 set -u
+# The language chosen in Avola settings, for the desktop and every program it starts.
+chosen=${XDG_CONFIG_HOME:-$HOME/.config}/avola/language
+if [[ -r $chosen ]]; then
+    names=()
+    while IFS='=' read -r name value; do
+        [[ $name =~ ^(LANG|LC_(TIME|NUMERIC|MONETARY|MEASUREMENT|PAPER|ADDRESS|TELEPHONE|NAME))$ && $value =~ ^[a-zA-Z_]+\.UTF-8$ ]] || continue
+        # A language this system does not know would give broken letters.
+        [[ -z $(LC_ALL=$value locale 2>&1 >/dev/null) ]] || continue
+        export "$name=$value"
+        names+=("$name")
+    done < "$chosen"
+    (( ${#names[@]} )) && { unset LANGUAGE LC_ALL; dbus-update-activation-environment --systemd "${names[@]}" 2>/dev/null; }
+fi
 reports=${XDG_CACHE_HOME:-$HOME/.cache}/hyprland
 say() { logger -t avola-desktop -- "$*"; }
 child=0 stop=0
@@ -13,19 +26,31 @@ trap 'rm -f "$stamp"' EXIT
 SECONDS=0
 for (( try = 1; ; try++ )); do
     touch "$stamp"
+    began=$SECONDS
     /usr/bin/start-hyprland "$@" &
     child=$!
     wait "$child"; code=$?
     (( stop )) && { wait "$child" 2>/dev/null; exit 0; }
     child=0
+    lasted=$(( SECONDS - began ))
     # start-hyprland says 0 even if Hyprland never came up. Its report tells.
     report=$(find "$reports" -name 'hyprlandCrashReport*.txt' -newer "$stamp" 2>/dev/null | head -n 1)
-    [[ -n $report ]] && grep -q 'Found no gpus to use' "$report" || exit "$code"
+    if [[ -n $report ]] && grep -q 'Found no gpus to use' "$report"; then
+        why="the graphics card is busy"
+    elif (( lasted < 3 )) || { (( lasted < 10 )) && [[ -n $report || $code != 0 ]]; }; then
+        # Any other crash right at the start. The very early ones leave no report,
+        # and nobody logs out within 3 seconds.
+        why="it crashed after $lasted s with code $code"
+        [[ -n $report ]] && head -n 12 "$report" | cut -c1-200 | logger -t avola-desktop
+    else
+        (( lasted < 10 )) && say "Desktop: it ended after $lasted s with code $code."
+        exit "$code"
+    fi
     if (( SECONDS >= 30 )); then
-        say "Desktop: it does not start, the graphics card stays busy. Report: $report"
+        say "Desktop: it does not start, $why. Report: $report"
         exit 1
     fi
-    say "Desktop: try $try, the graphics card is busy, once more."
+    say "Desktop: try $try, $why, once more."
     rm -f "$report"
     sleep 0.3
 done
