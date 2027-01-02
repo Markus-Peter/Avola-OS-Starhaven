@@ -387,6 +387,7 @@ echo "BOOTCHECK SCREEN keylight"
 sleep 15
 shell panel toggle settings
 # The drivers for the laptop, and what a new computer trusts.
+[[ ! -e /etc/xdg/autostart/tuxedo-control-center-tray.desktop ]] || problem "TUXEDO's program starts in the tray"
 systemctl is-enabled tccd rpm-ostreed-automatic.timer || problem "TUXEDO's service or the updates are off"
 modinfo -F signer tuxedo_keyboard | grep 'Avola Starhaven' || problem "the TUXEDO drivers are not signed with our key"
 jq -c '.transports.docker' /etc/containers/policy.json
