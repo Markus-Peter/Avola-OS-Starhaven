@@ -1,0 +1,30 @@
+#!/usr/bin/python3 -I
+"""One owner for the processor: our power modes (tuned). Runs before TUXEDO's service starts.
+
+Both set the processor, and TUXEDO's service wrote over the power mode a few seconds after every
+start. So its processor part is switched off once; fans, keyboard light and charging stay with it.
+Who switches it on again in TUXEDO Control Center keeps that.
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+settings = Path(sys.argv[1] if len(sys.argv) > 1 else "/etc/tcc/settings")
+done = Path(sys.argv[2] if len(sys.argv) > 2 else "/var/lib/avola/tcc-settings.done")
+if done.exists():
+    sys.exit()
+try:
+    now = json.loads(settings.read_text())
+except FileNotFoundError:
+    now = {"fahrenheit": False}  # the service adds everything that is missing
+except ValueError:
+    sys.exit("TUXEDO's settings cannot be read; they stay as they are.")
+now["cpuSettingsEnabled"] = False
+settings.parent.mkdir(parents=True, exist_ok=True)
+new = settings.with_name("settings.new")
+new.write_text(json.dumps(now))
+new.chmod(0o644)
+os.replace(new, settings)
+done.parent.mkdir(parents=True, exist_ok=True)
+done.touch()

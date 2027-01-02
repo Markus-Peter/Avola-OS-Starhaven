@@ -1,0 +1,16 @@
+#!/usr/bin/bash
+# The installer replaces Fedora's public time servers with "ask the router". Away from home a router
+# may not answer, and the clock runs without correction. So they come back, next to the router.
+# Time servers somebody chose stay alone.
+set -euo pipefail
+conf=${1:-/etc/chrony.conf}
+fedora='pool 2.fedora.pool.ntp.org iburst'
+servers=$(grep -E '^[[:space:]]*(server|pool|peer)[[:space:]]' "$conf" || true)
+grep -vE '^[[:space:]]*server[[:space:]]+_gateway([[:space:]]|$)' <<<"$servers" | grep -q . && exit 0
+if [[ -n $servers ]]; then
+    sed -i "0,/^[[:space:]]*server[[:space:]]\+_gateway/{/^[[:space:]]*server[[:space:]]\+_gateway/i $fedora
+}" "$conf"
+else
+    echo "$fedora" >> "$conf"
+fi
+restorecon "$conf" 2>/dev/null || true

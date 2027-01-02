@@ -91,6 +91,15 @@ grep -q '^Exec=/usr/bin/start-hyprland$' "$session" || fail "Hyprland's session 
 sed -i 's|^Exec=.*|Exec=/usr/libexec/avola-desktop|' "$session"
 systemctl enable sddm.service
 systemctl enable bluetooth.service
+# Also on a computer without Bluetooth: a stick plugged in later is then found at once.
+# The service only starts where the kernel's part is loaded (see modules-load.d).
+systemctl add-wants multi-user.target bluetooth.service
+# Disks over the network (iSCSI) come with the virtual machines. At every start the login waited
+# about 5 seconds for the network because of them. Who uses them: systemctl enable iscsi.service
+# and remove the link below.
+systemctl disable iscsi.service iscsi-starter.service iscsi-onboot.service
+[[ -e /usr/lib/NetworkManager/dispatcher.d/04-iscsi ]] || fail "the iSCSI script has moved"
+ln -s /dev/null /etc/NetworkManager/dispatcher.d/04-iscsi
 # Vienna time. An installer can offer a choice later.
 ln -sfn ../usr/share/zoneinfo/Europe/Vienna /etc/localtime
 systemctl set-default graphical.target

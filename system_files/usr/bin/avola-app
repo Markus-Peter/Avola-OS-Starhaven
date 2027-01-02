@@ -103,7 +103,7 @@ desktop_claude-desktop() { # <app dir>
 Type=Application
 Name=Claude Desktop
 Comment=Claude Desktop for Linux (community repackaging, installed by avola-app)
-Exec=env CLAUDE_PASSWORD_STORE=gnome-libsecret "$1/AppRun" %u
+Exec=env CLAUDE_USE_WAYLAND=1 CLAUDE_PASSWORD_STORE=gnome-libsecret "$1/AppRun" %u
 Icon=${icon:-claude}
 Terminal=false
 Categories=Network;Utility;
