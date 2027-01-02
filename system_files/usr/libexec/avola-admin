@@ -14,6 +14,7 @@ through the input, never as an argument.
   avola-admin clock "2027-01-31 18:30:00"
   avola-admin host <computer name>
   avola-admin driver-key                                password for the blue screen on the input
+  avola-admin ai-memory auto|<GB>                       what the graphics chip may take of the memory
   avola-admin driver-key-forget                         takes that request back
 """
 import grp
@@ -166,6 +167,20 @@ def host(name):
     run("hostnamectl", "set-hostname", name)
 
 
+def ai_memory(size):
+    """After this, the next start uses it."""
+    tool = "/usr/bin/avola-gpu-memory"
+    if size != "auto":
+        if not re.fullmatch(r"[1-9][0-9]{0,3}", size):
+            stop("Say auto or a number of GB.")
+        run(tool, "set", size)
+    # Where the kernel's own value is the right one, "auto" leaves an older choice as it is.
+    elif subprocess.run([tool, "auto", "--dry-run"], capture_output=True, text=True, check=False).stdout.strip() == "default":
+        run(tool, "reset")
+    else:
+        run(tool, "auto")
+
+
 def driver_key():
     """Asks the computer's firmware to trust our driver key; the blue screen at the next start confirms it."""
     cert = "/usr/share/avola/keys/avola-mok.der"
@@ -188,7 +203,7 @@ def driver_key_forget():
     subprocess.run(["mokutil", "--revoke-import"], capture_output=True, check=False)
 
 
-ACTIONS = {"driver-key-forget": (driver_key_forget, 0), "zone": (zone, 1), "language": (language, 1), "internet-time": (internet_time, 1), "clock": (clock, 1), "host": (host, 1), "driver-key": (driver_key, 0),
+ACTIONS = {"ai-memory": (ai_memory, 1), "driver-key-forget": (driver_key_forget, 0), "zone": (zone, 1), "language": (language, 1), "internet-time": (internet_time, 1), "clock": (clock, 1), "host": (host, 1), "driver-key": (driver_key, 0),
            "add": (add, 3), "password": (password, 1), "remove": (remove, 2), "keyboard": (keyboard, 1)}
 os.environ["PATH"] = "/usr/sbin:/usr/bin"
 os.environ["LC_ALL"] = "C.UTF-8"

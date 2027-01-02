@@ -103,7 +103,7 @@ desktop_claude-desktop() { # <app dir>
 Type=Application
 Name=Claude Desktop
 Comment=Claude Desktop for Linux (community repackaging, installed by avola-app)
-Exec=env CLAUDE_PASSWORD_STORE=gnome-libsecret "$1/AppRun" %u
+Exec=env CLAUDE_USE_WAYLAND=1 CLAUDE_PASSWORD_STORE=gnome-libsecret "$1/AppRun" %u
 Icon=${icon:-claude}
 Terminal=false
 Categories=Network;Utility;
@@ -150,6 +150,15 @@ Actions=new-empty-window;
 Name=New Empty Window
 Exec="$1/code" --password-store=gnome-libsecret --new-window %F
 EOF
+}
+
+# cpio stops reading at the end mark. If rpm2cpio still has filling bytes to write then, it is cut
+# off and a complete unpacking counts as failed (now and then, 2027-01). So the rest is read too.
+unpack() { # <cpio options>, the archive on stdin
+    local status=0
+    cpio "$@" || status=$?
+    cat > /dev/null
+    return "${status}"
 }
 
 # --- Proton's apps: the stable rpm Proton lists in its version.json --------------------------
@@ -230,7 +239,7 @@ place_rpm() { # <rpm> <new dir> <app> – unpack, but only if the image has ever
     done < <(rpm -qp --requires "${rpm}" 2>/dev/null | sort -u)
     (( ${#missing[@]} == 0 )) || die "$(title "${app}") needs parts this image doesn't have (${missing[*]}) – nothing installed"
     mkdir -p "${new}"
-    (cd "${new}" && rpm2cpio "${rpm}" | cpio -idm --quiet --no-absolute-filenames) \
+    (cd "${new}" && rpm2cpio "${rpm}" | unpack -idm --quiet --no-absolute-filenames) \
         || die "$(title "${app}"): the rpm could not be unpacked – nothing installed"
     # the menu entry is made (and checked) now, while nothing is in place yet
     msg=$(desktop_rpm "${new}" "${DIR}/${app}" 2>&1 > "${new}/.avola-menu.desktop") \
@@ -431,7 +440,7 @@ place_chatgpt() { # <rpm> <new dir> – OpenAI's signatures first, then the usua
     g=$(mktemp -d)
     # OpenAI's key is a file in the rpm, or (older ones) in its install script as base64. Either
     # way it counts only with the pinned fingerprint.
-    rpm2cpio "${rpm}" | cpio -i --quiet --to-stdout "*/etc/pki/rpm-gpg/RPM-GPG-KEY-chatgpt-${CHATGPT_FPR}.asc" \
+    rpm2cpio "${rpm}" | unpack -i --quiet --to-stdout "*/etc/pki/rpm-gpg/RPM-GPG-KEY-chatgpt-${CHATGPT_FPR}.asc" \
         "etc/pki/rpm-gpg/RPM-GPG-KEY-chatgpt-${CHATGPT_FPR}.asc" > "${g}/key-file" 2>/dev/null || true
     rpm -qp --scripts "${rpm}" 2>/dev/null > "${g}/scripts" || true
     python3 -I - "${g}/scripts" "${g}" <<'PY' || true

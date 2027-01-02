@@ -77,6 +77,8 @@ rm -rf /var/lib/dkms
 dnf -y install "${only[@]}" tuxedo-control-center
 ln -sfn /opt/tuxedo-control-center/tuxedo-control-center /usr/bin/tuxedo-control-center
 systemctl enable tccd.service tccd-sleep.service
+# Its window opens from the app finder; it never starts by itself in the tray.
+rm /etc/xdg/autostart/tuxedo-control-center-tray.desktop
 # Only the headers: a normal removal would take the drivers along.
 rpm -e --nodeps "kernel-devel-matched-$kernel" "kernel-devel-$kernel"
 systemctl disable dkms.service 2>/dev/null || true

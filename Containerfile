@@ -2,14 +2,14 @@
 
 # The package set from Avola-Packages, named by fingerprint. The workflow
 # reads this line and checks the set's proof of origin before building.
-ARG SET_IMAGE=ghcr.io/markus-peter/avola-starhaven@sha256:eeb09d857722dbc257e0a220040a44d90704372511c2f5de032546677c2e02ca
+ARG SET_IMAGE=ghcr.io/markus-peter/avola-starhaven@sha256:da42d49fc2959d3cea5c0c89b65ed571e239207aad818a670941a335e98c5786
 
 FROM ${SET_IMAGE} AS set
 
 # The shell and the themes, fetched and prepared in a stage that is thrown away.
 FROM quay.io/fedora-ostree-desktops/base-atomic:45 AS art
 # The desktop shell from Avola-OS-Starhaven-Shell, at one fixed commit.
-ARG SHELL_COMMIT=10a3f02d4e9a8ed77f95fc4ef9b74373b174515f
+ARG SHELL_COMMIT=a90e5d9f37da3df664b7a91647e06ab1b675efad
 # Supernova from Avola-Starhaven-Themes, at one fixed commit.
 ARG THEMES_COMMIT=ddcfd8fb1cd749c0091b96c9118ff39224d1894f
 COPY build_files/art.sh build_files/boot-menu.sh /tmp/

@@ -16,6 +16,15 @@ echo "BOOTCHECK start"
 systemctl stop avola-flathub.timer
 state=$(timeout 600 systemctl is-system-running --wait)
 echo "system state: $state"
+# The login does not wait for disks on the network, Fedora's time servers are there, and the
+# processor belongs to our power modes alone.
+! systemctl --quiet is-enabled iscsi-starter.service iscsi-onboot.service || problem "the services for network disks are on"
+[[ $(readlink /etc/NetworkManager/dispatcher.d/04-iscsi) == /dev/null ]] || problem "the script for network disks is on"
+journalctl -b --no-pager -u iscsi.service | grep -q Starting && problem "the service for network disks was started"
+sed -i 's/^pool .*/server _gateway iburst/' /etc/chrony.conf
+systemctl restart chronyd.service
+grep -q '^pool 2.fedora.pool.ntp.org' /etc/chrony.conf && grep -q '^server _gateway' /etc/chrony.conf || problem "Fedora's time servers do not come back"
+jq -e '.cpuSettingsEnabled == false and .fanControlEnabled == true' /etc/tcc/settings >/dev/null || problem "TUXEDO's service still sets the processor: $(cat /etc/tcc/settings)"
 # Give the login screen time to start, or to crash.
 sleep 45
 
@@ -320,28 +329,27 @@ sleep 20
 echo 1 > "$light"       # what the Fn keys do
 sleep 5
 [[ $(shell keylight level) == 1 ]] || problem "the slider does not follow the Fn keys: $(shell keylight level)"
-# Bluetooth: the real service must know who answers when a new device asks. It starts only
-# where there is an adapter, so Linux pretends to have one.
+# Bluetooth: the service runs from the start, also without an adapter, so a stick plugged in
+# later is found. It must know who answers when a new device asks.
+systemctl is-active --quiet bluetooth.service || problem "the Bluetooth service does not run without an adapter"
 modprobe hci_vhci || problem "no pretended Bluetooth adapter"
 exec 8<>/dev/vhci
 printf '\xff\x00' >&8
 sleep 2
-systemctl restart bluetooth.service
 sleep 5
 systemctl is-active --quiet bluetooth.service || problem "the Bluetooth service does not run"
-# The bars look for Bluetooth once, when they start. At this login there was none, so they start again.
-pkill -u test -x quickshell
-sleep 1
-desk dispatch "hl.dsp.exec_cmd('bash /usr/share/avola/shell/start.sh')"
-sleep 12
 [[ $(shell pairing ready) == true ]] || problem "nobody answers when a new Bluetooth device asks"
-# Then a pretended service with a mouse, a speaker, a phone and a keyboard that want to pair.
+# The pretended adapter above never answers, so the service does not offer it to the bars.
+# Then a pretended service, a stick plugged into it after 8 seconds, and a mouse, a speaker, a phone and a keyboard that want to pair.
 systemctl mask --runtime --now bluetooth.service
 exec 8>&-
 sleep 2
 python3 -I /usr/libexec/avola-vm/pretend-bluez.py > /run/bluez.log 2>&1 &
 bluez=$!
 sleep 4
+[[ $(shell pairing adapter) == false ]] || problem "the bars show Bluetooth without an adapter"
+sleep 8
+[[ $(shell pairing adapter) == true ]] || problem "the bars do not find a Bluetooth stick that is plugged in later"
 [[ $(shell pairing ready) == true ]] || problem "nobody answers after the Bluetooth service was restarted"
 shell pairing pair AA:00:00:00:00:01
 sleep 2
@@ -382,6 +390,7 @@ echo "BOOTCHECK SCREEN keylight"
 sleep 15
 shell panel toggle settings
 # The drivers for the laptop, and what a new computer trusts.
+[[ ! -e /etc/xdg/autostart/tuxedo-control-center-tray.desktop ]] || problem "TUXEDO's program starts in the tray"
 systemctl is-enabled tccd rpm-ostreed-automatic.timer || problem "TUXEDO's service or the updates are off"
 modinfo -F signer tuxedo_keyboard | grep 'Avola Starhaven' || problem "the TUXEDO drivers are not signed with our key"
 jq -c '.transports.docker' /etc/containers/policy.json
@@ -810,6 +819,22 @@ for how in saver off; do
     [[ -z $(shell settings resting) ]] || problem "a key does not wake the screen ($how)"
     [[ $(powered) == *true ]] || problem "the screen stays off after a key"
 done
+# The minutes are changed while they count, and a video plays: no rest. After its end: rest.
+session python3 -I /usr/libexec/avola-vm/hold-screen.py 80 &
+sleep 2
+shell settings set caffeineAfter 2
+sleep 1
+shell settings set caffeineAfter 1
+sleep 74
+[[ -z $(shell settings resting) ]] || problem "the screen rests although a video plays"
+for (( waited = 0; waited < 110; waited += 5 )); do
+    sleep 5
+    [[ -n $(shell settings resting) ]] && break
+done
+echo "rest after a video: $(shell settings resting) after $waited s"
+[[ $(shell settings resting) == off ]] || problem "the screen does not rest after a video has ended"
+session wtype -k Shift_L
+sleep 4
 pkill firefox
 session avola-caffeine off
 shell settings set caffeineScreen '"on"'
@@ -820,6 +845,38 @@ sleep 8
 desk dispatch "hl.dsp.window.move({ workspace = 'special:minimized', follow = false })"
 sleep 3
 desk clients -j | grep -q 'special:minimized' || problem "a window cannot be minimized"
+# The "-" button inside a program, in the new way (Wayland) and in the old one (X11).
+[[ $(session gsettings get org.gnome.desktop.wm.preferences button-layout) == *minimize,maximize,close* ]] \
+    || problem "programs do not show all three window buttons"
+where() { desk clients -j | jq -r --arg t "$1" '.[] | select(.title == $t) | .workspace.name'; }
+desk reload
+sleep 3
+for way in wayland x11; do
+    session env GDK_BACKEND=$way DISPLAY=:0 python3 -I /usr/libexec/avola-vm/minimize.py "mini$way" >/dev/null 2>&1 &
+    sleep 7
+    [[ $(where "mini$way") == special:minimized ]] || problem "the minimize button of a program does nothing ($way): '$(where "mini$way")'"
+done
+pkill -f avola-vm/minimize.py
+sleep 2
+# The right-click menu of the dock.
+desk dispatch "hl.dsp.focus({ workspace = '1' })"
+session kitty --title menucheck >/dev/null 2>&1 &
+sleep 6
+lines=$(shell dock menu kitty "")
+echo "dock menu: $lines"
+[[ $lines == *"New window"*"Maximize"*"Float"*"Minimize"*"Close"*"Force quit"* ]] || problem "the right-click menu of the dock is not complete: $lines"
+kitties() { desk clients -j | jq '[.[] | select(.class == "kitty")] | length'; }
+before=$(kitties)
+shell dock menu kitty "New window"
+sleep 6
+(( $(kitties) == before + 1 )) || problem "the dock menu opens no new window"
+shell dock menu kitty "Close all" >/dev/null
+sleep 4
+shell dock menu kitty "Close" >/dev/null
+sleep 4
+(( $(kitties) == 0 )) || problem "the dock menu does not close the windows"
+session kitty --title menucheck >/dev/null 2>&1 &
+sleep 6
 # Super+W closes, Super+Q minimizes; no key is given out twice.
 desk binds -j | jq -r '.[] | select(.mouse | not) | "\(.modmask) \(.submap) \(.key) \(.keycode)"' | sort | uniq -d > /tmp/twice
 [[ ! -s /tmp/twice ]] || problem "keys with two meanings: $(tr '\n' ',' < /tmp/twice)"
