@@ -133,7 +133,7 @@ class Root(dbus.service.Object):
 class Manager(dbus.service.Object):
     @dbus.service.method("org.freedesktop.DBus.ObjectManager", out_signature="a{oa{sa{sv}}}")
     def GetManagedObjects(self):
-        return {thing._object_path: {thing.interface: thing.values} for thing in things}
+        return {thing._object_path: {thing.interface: thing.values} for thing in things} if plugged else {}
 
     # Like the real service: whoever was there before it hears of every device.
     @dbus.service.signal("org.freedesktop.DBus.ObjectManager", signature="oa{sa{sv}}")
@@ -141,6 +141,7 @@ class Manager(dbus.service.Object):
         pass
 
 
+plugged = False
 things = [
     Adapter(ADAPTER, "org.bluez.Adapter1", {
         "Address": "00:11:22:33:44:55", "Name": "test", "Alias": "test", "Powered": True, "Discoverable": False,
@@ -156,6 +157,16 @@ root = Root(bus, "/org/bluez")
 manager = Manager(bus, "/")
 name = dbus.service.BusName("org.bluez", bus)
 say("READY")
-for thing in things:
-    manager.InterfacesAdded(thing._object_path, {thing.interface: thing.values})
+
+
+# The service runs without a stick first; the stick is plugged in some seconds later.
+def plug():
+    global plugged
+    plugged = True
+    for thing in things:
+        manager.InterfacesAdded(thing._object_path, {thing.interface: thing.values})
+    say("PLUGGED IN")
+
+
+GLib.timeout_add_seconds(8, plug)
 GLib.MainLoop().run()

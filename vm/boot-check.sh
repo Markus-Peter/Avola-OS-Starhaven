@@ -329,24 +329,27 @@ sleep 20
 echo 1 > "$light"       # what the Fn keys do
 sleep 5
 [[ $(shell keylight level) == 1 ]] || problem "the slider does not follow the Fn keys: $(shell keylight level)"
-# Bluetooth: the real service must know who answers when a new device asks. It starts only
-# where there is an adapter, so Linux pretends to have one.
+# Bluetooth: the service runs from the start, also without an adapter, so a stick plugged in
+# later is found. It must know who answers when a new device asks.
+systemctl is-active --quiet bluetooth.service || problem "the Bluetooth service does not run without an adapter"
 modprobe hci_vhci || problem "no pretended Bluetooth adapter"
 exec 8<>/dev/vhci
 printf '\xff\x00' >&8
 sleep 2
 sleep 5
-# The service runs from the start, so the bars find an adapter that is plugged in later.
 systemctl is-active --quiet bluetooth.service || problem "the Bluetooth service does not run"
-[[ $(shell pairing adapter) == true ]] || problem "the bars do not find a Bluetooth stick that is plugged in later"
 [[ $(shell pairing ready) == true ]] || problem "nobody answers when a new Bluetooth device asks"
-# Then a pretended service with a mouse, a speaker, a phone and a keyboard that want to pair.
+# The pretended adapter above never answers, so the service does not offer it to the bars.
+# Then a pretended service, a stick plugged into it after 8 seconds, and a mouse, a speaker, a phone and a keyboard that want to pair.
 systemctl mask --runtime --now bluetooth.service
 exec 8>&-
 sleep 2
 python3 -I /usr/libexec/avola-vm/pretend-bluez.py > /run/bluez.log 2>&1 &
 bluez=$!
 sleep 4
+[[ $(shell pairing adapter) == false ]] || problem "the bars show Bluetooth without an adapter"
+sleep 8
+[[ $(shell pairing adapter) == true ]] || problem "the bars do not find a Bluetooth stick that is plugged in later"
 [[ $(shell pairing ready) == true ]] || problem "nobody answers after the Bluetooth service was restarted"
 shell pairing pair AA:00:00:00:00:01
 sleep 2
